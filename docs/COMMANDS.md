@@ -271,9 +271,9 @@ NOTES:
 
 ## Chain Support Matrix
 
-**Supported chains:** `gnosis`, `base`, `polygon`, `optimism`, `robinhood`
+**Supported chains:** `gnosis`, `base`, `polygon`, `optimism`, `robinhood`, `arbitrum`, `celo`
 
-All commands require `--chain-config` with one of these five chain names. Arbitrum and Celo exist in the configuration but have no marketplace support and are currently non-functional.
+All commands require `--chain-config` with one of these seven chain names. Arbitrum and Celo run in client mode only, and have no default indexer yet.
 
 | Chain | Chain ID | Marketplace | Agent Mode | Native Payment | NVM Subscriptions | OLAS Token | USDC Token | Subgraph |
 |-------|----------|-------------|------------|----------------|-------------------|------------|------------|----------|
@@ -282,13 +282,13 @@ All commands require `--chain-config` with one of these five chain names. Arbitr
 | Polygon | 137 | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ |
 | Optimism | 10 | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ |
 | Robinhood | 4663 | ✅ | ✅ | ✅ | ❌ | ❌ | ✅ (USDG) | ✅ (squid) |
-| Arbitrum | 42161 | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
-| Celo | 42220 | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| Arbitrum | 42161 | ✅ | ❌ | ✅ | ❌ | ✅ | ✅ | ❌ |
+| Celo | 42220 | ✅ | ❌ | ✅ | ❌ | ✅ | ✅ | ❌ |
 
 **Feature Definitions:**
 - **Marketplace**: Chain has `mech_marketplace_contract` deployed (non-zero address in `mechs.json`)
 - **Agent Mode**: Supports `setup` command and Safe-based agent operations (Gnosis, Base, Polygon, Optimism, Robinhood)
-- **Native Payment**: Supports `deposit native` command for prepaid native token deposits (Gnosis, Base, Polygon, Optimism, Robinhood)
+- **Native Payment**: Supports `deposit native` command for prepaid native token deposits (Gnosis, Base, Polygon, Optimism, Robinhood, Arbitrum, Celo)
 - **NVM Subscriptions**: Supports `subscription purchase` command for Nevermined subscription-based payments (Gnosis, Base)
 - **OLAS/USDC Token**: Payment token addresses configured in `infrastructure/config/contract_addresses.py`. On Robinhood the USDC payment type uses USDG, so `--token-type usdc` deposits USDG
 - **Subgraph**: Default URLs are provided for Gnosis, Optimism and Robinhood. Base/Polygon require their `MECHX_MARKETPLACE_*_SQUID_URL` variables from the deployment operator. Robinhood's is the marketplace squid (SQD), marked `"subgraph_dialect": "squid"` so `mech list` sends the squid's query syntax. An override for Robinhood must also point at a squid. Override with `MECHX_SUBGRAPH_URL` if needed.
@@ -296,7 +296,7 @@ All commands require `--chain-config` with one of these five chain names. Arbitr
 **Command Requirements:**
 - `mech list`: Requires marketplace + a subgraph (defaults for Gnosis, Optimism and Robinhood; Base/Polygon require configured squid envs; optionally override with `MECHX_SUBGRAPH_URL`)
 - `request`: Requires marketplace contract and standard Olas service registry
-- `deposit native`: Requires marketplace + native payment support (Gnosis, Base, Polygon, Optimism, Robinhood)
-- `deposit token`: Requires marketplace + token addresses in config (Gnosis, Base, Polygon, Optimism; USDC type only on Robinhood, which is USDG)
+- `deposit native`: Requires marketplace + native payment support (Gnosis, Base, Polygon, Optimism, Robinhood, Arbitrum, Celo)
+- `deposit token`: Requires marketplace + token addresses in config (Gnosis, Base, Polygon, Optimism, Arbitrum, Celo; USDC type only on Robinhood, which is USDG)
 - `subscription purchase`: Requires marketplace + NVM subscription support (Gnosis, Base)
 - `setup`: Gnosis, Base, Polygon, Optimism, Robinhood

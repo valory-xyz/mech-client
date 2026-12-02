@@ -415,7 +415,7 @@ Version bump checklist:
 ## Important Notes
 
 - **Python version**: >=3.10, <3.15 (CI tests 3.10 through 3.14)
-- **Supported chains**: gnosis, base, polygon, optimism, robinhood (Arbitrum and Celo not functional)
+- **Supported chains**: gnosis, base, polygon, optimism, robinhood, arbitrum, celo (Arbitrum and Celo in client mode only, with no default indexer)
 - **Main dependencies**: `olas-operate-middleware`, `safe-eth-py`, `gql`, `click`
 - **Agent mode**: Supports gnosis, base, polygon, optimism, robinhood
 - **Always use custom RPC providers** for reliability (public RPCs may be rate-limited)
