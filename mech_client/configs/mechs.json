@@ -28,8 +28,8 @@
     "registry_subgraph_dialect": "graph"
   },
   "arbitrum": {
-    "mech_marketplace_contract": "0x0000000000000000000000000000000000000000",
-    "complementary_metadata_hash_address": "0x0000000000000000000000000000000000000000",
+    "mech_marketplace_contract": "0xf76953444C35F1FcE2F6CA1b167173357d3F5C17",
+    "complementary_metadata_hash_address": "0x02C26437B292D86c5F4F21bbCcE0771948274f84",
     "rpc_url": "https://arbitrum.llamarpc.com",
     "ledger_config": {
       "address": "https://arbitrum.llamarpc.com",
@@ -98,8 +98,8 @@
     "registry_subgraph_url_env": "MECHX_REGISTRY_BASE_SQUID_URL"
   },
   "celo": {
-    "mech_marketplace_contract": "0x0000000000000000000000000000000000000000",
-    "complementary_metadata_hash_address": "0x0000000000000000000000000000000000000000",
+    "mech_marketplace_contract": "0x17d96ba4532fe91809326092fE4D5606A7B7a0d8",
+    "complementary_metadata_hash_address": "0xc096362fa6f4A4B1a9ea68b1043416f3381ce300",
     "rpc_url": "https://forno.celo.org",
     "ledger_config": {
       "address": "https://forno.celo.org",

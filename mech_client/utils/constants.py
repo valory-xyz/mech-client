@@ -50,6 +50,8 @@ SUPPORTED_MARKETPLACE_CHAINS = [
     "polygon",
     "optimism",
     "robinhood",
+    "arbitrum",
+    "celo",
 ]
 
 # Chains supporting NVM subscriptions
@@ -77,6 +79,8 @@ BASE_CHAIN_ID = 8453
 POLYGON_CHAIN_ID = 137
 OPTIMISM_CHAIN_ID = 10
 ROBINHOOD_CHAIN_ID = 4663
+ARBITRUM_CHAIN_ID = 42161
+CELO_CHAIN_ID = 42220
 
 CHAIN_ID_TO_NAME = {
     GNOSIS_CHAIN_ID: "gnosis",
@@ -84,6 +88,8 @@ CHAIN_ID_TO_NAME = {
     POLYGON_CHAIN_ID: "polygon",
     OPTIMISM_CHAIN_ID: "optimism",
     ROBINHOOD_CHAIN_ID: "robinhood",
+    ARBITRUM_CHAIN_ID: "arbitrum",
+    CELO_CHAIN_ID: "celo",
 }
 
 CHAIN_NAME_TO_ID = {
@@ -92,6 +98,8 @@ CHAIN_NAME_TO_ID = {
     "polygon": POLYGON_CHAIN_ID,
     "optimism": OPTIMISM_CHAIN_ID,
     "robinhood": ROBINHOOD_CHAIN_ID,
+    "arbitrum": ARBITRUM_CHAIN_ID,
+    "celo": CELO_CHAIN_ID,
 }
 
 # Safe multisig constants
