@@ -109,6 +109,46 @@ class TestGetMechConfigIntegration:
         assert CHAIN_ID_TO_NAME[4663] == "robinhood"
         assert CHAIN_NAME_TO_ID["robinhood"] == 4663
 
+    @pytest.mark.parametrize(
+        ("chain", "chain_id", "marketplace", "metadata"),
+        [
+            pytest.param(
+                "arbitrum",
+                42161,
+                "0xf76953444C35F1FcE2F6CA1b167173357d3F5C17",
+                "0x02C26437B292D86c5F4F21bbCcE0771948274f84",
+                id="arbitrum",
+            ),
+            pytest.param(
+                "celo",
+                42220,
+                "0x17d96ba4532fe91809326092fE4D5606A7B7a0d8",
+                "0xc096362fa6f4A4B1a9ea68b1043416f3381ce300",
+                id="celo",
+            ),
+        ],
+    )
+    def test_load_marketplace_config_without_subgraph(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        chain: str,
+        chain_id: int,
+        marketplace: str,
+        metadata: str,
+    ) -> None:
+        """Test a client-mode chain loads its marketplace but no indexer yet."""
+        monkeypatch.delenv("MECHX_SUBGRAPH_URL", raising=False)
+        monkeypatch.delenv("MECHX_REGISTRY_SUBGRAPH_URL", raising=False)
+
+        config = get_mech_config(chain)
+
+        assert config.ledger_config.chain_id == chain_id
+        assert config.mech_marketplace_contract == marketplace
+        assert config.complementary_metadata_hash_address == metadata
+        assert config.subgraph_url == config.registry_subgraph_url == ""
+        assert CHAIN_ID_TO_NAME[chain_id] == chain
+        assert CHAIN_NAME_TO_ID[chain] == chain_id
+
     def test_every_mechs_json_entry_loads_with_a_valid_dialect(self) -> None:
         """Test every chain shipped in mechs.json loads with a known dialect."""
         for chain in json.loads(MECH_CONFIGS.read_text()):
@@ -133,7 +173,15 @@ class TestGetMechConfigIntegration:
 
     def test_ledger_config_fields_populated(self) -> None:
         """Test ledger_config is properly populated for all chains."""
-        chains = ["gnosis", "base", "polygon", "optimism", "robinhood"]
+        chains = [
+            "gnosis",
+            "base",
+            "polygon",
+            "optimism",
+            "robinhood",
+            "arbitrum",
+            "celo",
+        ]
 
         for chain in chains:
             config = get_mech_config(chain)

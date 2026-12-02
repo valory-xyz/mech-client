@@ -557,6 +557,28 @@ class TestNativePaymentStrategyMethods:
             == "0x1d79e0a600B61FAC1B8F40c27347e48962Ed2f23"
         )
 
+    @pytest.mark.parametrize(
+        ("chain_id", "tracker"),
+        [
+            pytest.param(
+                42161, "0x26Ea2dC7ce1b41d0AD0E0521535655d7a94b684c", id="arbitrum"
+            ),
+            pytest.param(
+                42220, "0x2E008211f34b25A7d7c102403c6C2C3B665a1abe", id="celo"
+            ),
+        ],
+    )
+    def test_get_balance_tracker_address_on_arbitrum_and_celo(
+        self, mock_ledger_api: MagicMock, chain_id: int, tracker: str
+    ) -> None:
+        """Test the native tracker is the one each chain's marketplace maps."""
+        strategy = NativePaymentStrategy(
+            ledger_api=mock_ledger_api,
+            payment_type=PaymentType.NATIVE,
+            chain_id=chain_id,
+        )
+        assert strategy.get_balance_tracker_address() == tracker
+
     def test_get_payment_token_address_returns_none(
         self, strategy: NativePaymentStrategy
     ) -> None:
@@ -716,19 +738,55 @@ class TestTokenPaymentStrategyMethods:
         with pytest.raises(ValueError, match="USDC token not available for chain 100"):
             strategy.get_payment_token_address()
 
-    def test_get_payment_token_address_olas_raises_for_arbitrum(
-        self, mock_ledger_api: MagicMock
+    @pytest.mark.parametrize(
+        ("chain_id", "payment_type", "token", "tracker"),
+        [
+            pytest.param(
+                42161,
+                PaymentType.USDC_TOKEN,
+                "0xaf88d065e77c8cC2239327C5EDb3A432268e5831",
+                "0xa987Fe40034AaD2EbB0E01B22DFc57f20C87F949",
+                id="arbitrum-usdc",
+            ),
+            pytest.param(
+                42161,
+                PaymentType.OLAS_TOKEN,
+                "0x064F8B858C2A603e1b106a2039f5446D32dc81c1",
+                "0x5dfb0d37f2A28023CDBa46D2f015A90564Cf9586",
+                id="arbitrum-olas",
+            ),
+            pytest.param(
+                42220,
+                PaymentType.USDC_TOKEN,
+                "0xcebA9300f2b948710d2653dD7B07f33A8B32118C",
+                "0x97371B1C0cDA1D04dFc43DFb50a04645b7Bc9BEe",
+                id="celo-usdc",
+            ),
+            pytest.param(
+                42220,
+                PaymentType.OLAS_TOKEN,
+                "0xD80533CA29fF6F033a0b55732Ed792af9Fbb381E",
+                "0xB3921F8D8215603f0Bd521341Ac45eA8f2d274c1",
+                id="celo-olas",
+            ),
+        ],
+    )
+    def test_token_type_resolves_on_arbitrum_and_celo(
+        self,
+        mock_ledger_api: MagicMock,
+        chain_id: int,
+        payment_type: PaymentType,
+        token: str,
+        tracker: str,
     ) -> None:
-        """Test get_payment_token_address raises ValueError for OLAS on Arbitrum (no support)."""
+        """Test each token type resolves the token and tracker its marketplace maps."""
         strategy = TokenPaymentStrategy(
             ledger_api=mock_ledger_api,
-            payment_type=PaymentType.OLAS_TOKEN,
-            chain_id=42161,  # Arbitrum - OLAS not available
+            payment_type=payment_type,
+            chain_id=chain_id,
         )
-        with pytest.raises(
-            ValueError, match="OLAS token not available for chain 42161"
-        ):
-            strategy.get_payment_token_address()
+        assert strategy.get_payment_token_address() == token
+        assert strategy.get_balance_tracker_address() == tracker
 
     def test_robinhood_usdc_type_resolves_usdg_and_its_tracker(
         self, mock_ledger_api: MagicMock

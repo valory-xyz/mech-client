@@ -845,7 +845,15 @@ class TestRequestCommand:
         mock_marketplace_service: MagicMock,
     ) -> None:
         """Test request works for all supported chains."""
-        chains = ["gnosis", "base", "polygon", "optimism", "robinhood"]
+        chains = [
+            "gnosis",
+            "base",
+            "polygon",
+            "optimism",
+            "robinhood",
+            "arbitrum",
+            "celo",
+        ]
 
         runner = CliRunner()
         for chain in chains:
