@@ -265,13 +265,14 @@ def setup(self):
 
 ```python
 master_safe = "N/A"
+operate_chain = operate_chain_name(self.chain_config)  # arbitrum -> arbitrum_one
 for chain_type, safe_address in master_wallet.safes.items():
-    if hasattr(chain_type, "value") and chain_type.value == self.chain_config:
+    if hasattr(chain_type, "value") and chain_type.value == operate_chain:
         master_safe = str(safe_address)
         break
 ```
 
-**Service Token ID:** Read `chain_entry.chain_data.token` from what `find_operate_service(operate, chain_config)` returns. The result and its `chain_entry` can each be `None`, so check both first. Token is `-1` if not deployed yet. Never index `service.chain_configs` by the mech-client chain name: operate keys some chains differently (Arbitrum is `arbitrum_one`).
+**Service Token ID:** Read `chain_entry.chain_data.token` from what `find_operate_service(operate, chain_config)` returns. The result and its `chain_entry` can each be `None`, so check both first. Token is `-1` if not deployed yet. Never index `service.chain_configs`, or compare a `ChainType` value, with the mech-client chain name: operate names some chains differently (Arbitrum is `arbitrum_one`).
 
 ### 7. Type Hints
 
