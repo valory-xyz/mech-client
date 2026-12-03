@@ -251,3 +251,38 @@ def test_a_decoder_overflow_is_no_crash(monkeypatch: pytest.MonkeyPatch) -> None
     report = chat_report({"result": "[[[]]]"})
     assert report is not None
     assert report["completion"] == "[[[]]]"  # undecodable text is the completion
+
+
+CHAT_MECH_ANSWER = json.dumps(
+    {
+        "reply": "Your Agent Wallet on Polygon holds 20.80 POL and 1.67 USDC.",
+        "action": None,
+    }
+)
+CHAT_MECH_DELIVERY = {"response": {"result": CHAT_MECH_ANSWER}}
+
+
+@pytest.mark.parametrize(
+    "delivery", [CHAT_MECH_DELIVERY, json.dumps(CHAT_MECH_DELIVERY)]
+)
+def test_the_chat_mechs_nested_result_is_the_completion(delivery: Any) -> None:
+    """The chat mech's answer under response.result, as an object or one string."""
+    assert chat_report(delivery) == {"completion": CHAT_MECH_ANSWER, "usage": {}}
+
+
+def test_nested_wrappers_reach_the_message_and_its_usage() -> None:
+    """Objects nested under response/result are followed to the message."""
+    delivery = {
+        "response": {
+            "result": {"content": "c", "usage": {"prompt_tokens": 3}},
+        }
+    }
+    assert chat_report(delivery) == {"completion": "c", "usage": {"prompt_tokens": 3}}
+
+
+def test_an_inner_object_with_its_own_completion_is_the_message() -> None:
+    """A wrapper object that holds a completion is not unwrapped further."""
+    delivery = {"response": {"content": "a", "result": {"content": "b"}}}
+    report = chat_report(delivery)
+    assert report is not None
+    assert report["completion"] == "a"

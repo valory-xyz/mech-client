@@ -15,6 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `olas-operate-middleware` floor raised to 0.15.60 (was 0.15.54), the first release whose quickstart tables know Arbitrum (`arbitrum_one`) and Celo, so `mechx setup` works on them (valory-xyz/olas-operate-middleware#514).
 
+### 🐛 Fixed
+
+- `chat_report` reads a completion nested under `response`/`result` objects, as the chat mech delivers it (`{"response": {"result": "<answer>"}}`), also when the whole delivery is one JSON string. It returned `None` for it before.
+
 ## [0.27.0] - 2026-11-25
 
 ### ✨ Added
