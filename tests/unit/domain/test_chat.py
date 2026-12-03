@@ -102,6 +102,105 @@ def test_usage_takes_only_integer_counts(usage: Any, expected: Dict[str, int]) -
     assert report == {"completion": "c", "usage": expected}
 
 
+TALLY = {
+    "input_tokens": 18,
+    "output_tokens": 9,
+    "total_tokens": 27,
+    "input_cost": 0,
+    "output_cost": 0,
+    "extra_cost": 1.21e-05,
+    "total_cost": 1.21e-05,
+    "unpriced_calls": 0,
+}
+TALLY_USAGE = {"prompt_tokens": 18, "completion_tokens": 9}
+
+
+def _onchain(result: Any, tally: Any = None) -> Dict[str, Any]:
+    """The delivery file a mech stores for a request.
+
+    :param result: the tool's result
+    :param tally: the mech's ``cost_dict``, left out when None
+    :return: the delivery
+    """
+    delivery: Dict[str, Any] = {"requestId": 1, "result": result, "prompt": "p"}
+    if tally is not None:
+        delivery["cost_dict"] = tally
+    return delivery
+
+
+def _offchain(result: Any, tally: Any = None) -> Dict[str, Any]:
+    """The envelope a mech answers an off-chain request with.
+
+    :param result: the tool's result
+    :param tally: the mech's ``cost_dict``, left out when None
+    :return: the envelope
+    """
+    return {"request_id": "1", "status": "ok", "response": _onchain(result, tally)}
+
+
+@pytest.mark.parametrize("wrap", [_onchain, _offchain])
+@pytest.mark.parametrize("as_string", [False, True])
+def test_usage_falls_back_to_the_mech_tally(wrap: Any, as_string: bool) -> None:
+    """A plain-text result takes its usage from the cost_dict beside it."""
+    delivery = wrap("the answer", TALLY)
+    report = chat_report(json.dumps(delivery) if as_string else delivery)
+    assert report == {"completion": "the answer", "usage": TALLY_USAGE}
+
+
+@pytest.mark.parametrize("wrap", [_onchain, _offchain])
+def test_usage_in_the_message_beats_the_mech_tally(wrap: Any) -> None:
+    """A message that reports its own usage is not overridden."""
+    message = json.dumps({"content": "c", "usage": {"prompt_tokens": 4}})
+    report = chat_report(wrap(message, TALLY))
+    assert report == {"completion": "c", "usage": {"prompt_tokens": 4}}
+
+
+@pytest.mark.parametrize(
+    ("tally", "expected"),
+    [
+        (None, {}),
+        ("n/a", {}),
+        ([18, 9], {}),
+        ({}, {}),
+        ({"input_tokens": 0, "output_tokens": 0}, {}),
+        ({"input_tokens": 18, "output_tokens": 0}, {"prompt_tokens": 18}),
+        ({"output_tokens": 9}, {"completion_tokens": 9}),
+        ({"input_tokens": "18", "output_tokens": 9.0}, {}),
+        ({"input_tokens": True, "output_tokens": -1}, {}),
+        ({"prompt_tokens": 18, "completion_tokens": 9}, {}),
+    ],
+)
+def test_the_mech_tally_gives_only_counts_above_zero(
+    tally: Any, expected: Dict[str, int]
+) -> None:
+    """An untrusted tally never raises; a zero count is not a reported count."""
+    for wrap in (_onchain, _offchain):
+        report = chat_report(wrap("the answer", tally))
+        assert report == {"completion": "the answer", "usage": expected}
+
+
+def test_a_tally_outside_the_delivery_wrappers_is_not_read() -> None:
+    """A cost_dict inside the message, or beside a bare message, is not the mech's."""
+    assert chat_report({"content": "c", "cost_dict": TALLY}) == {
+        "completion": "c",
+        "usage": {},
+    }
+    inner = {"content": "c", "cost_dict": TALLY}
+    assert chat_report({"response": inner}) == {"completion": "c", "usage": {}}
+
+
+def test_the_tally_nearest_the_message_wins() -> None:
+    """An envelope's own cost_dict does not hide the response's."""
+    outer = {"input_tokens": 1, "output_tokens": 1}
+    envelope = {"cost_dict": outer, "response": _onchain("the answer", TALLY)}
+    assert chat_report(envelope) == {"completion": "the answer", "usage": TALLY_USAGE}
+    envelope = {"cost_dict": outer, "response": _onchain("the answer")}
+    assert chat_report(envelope) == {
+        "completion": "the answer",
+        "usage": {"prompt_tokens": 1, "completion_tokens": 1},
+    }
+
+
 def test_an_empty_content_beside_a_tool_call_adds_no_blank_lead() -> None:
     """The completion is the tool-call block alone."""
     report = chat_report({"content": "", "tool_calls": [{"function": {"name": "t"}}]})

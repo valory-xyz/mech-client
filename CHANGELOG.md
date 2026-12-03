@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### 🔧 Changed
+
+- `chat_report` fills `usage` from the token counts of the mech's `cost_dict` (`input_tokens` as `prompt_tokens`, `output_tokens` as `completion_tokens`) when the message itself reports none. A count of 0 is left out: the mech starts its counts at 0, so 0 does not say what the provider reported.
+
 ## [0.28.0] - 2026-12-03
 
 ### ✨ Added
