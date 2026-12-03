@@ -409,7 +409,7 @@ Deposit successful!
 - ✅ Both transaction URLs have "0x" prefix
 - ✅ Balance updated in BalanceTracker contract
 
-**Supported Chains**: gnosis, base, polygon, optimism, robinhood, arbitrum, celo (`usdc` only on robinhood, arbitrum and celo; `usdc` is USDG on Robinhood)
+**Supported Chains**: gnosis, base, polygon, optimism, robinhood, arbitrum, celo (only `usdc` on robinhood, arbitrum and celo, where OLAS is off; `usdc` is USDG on Robinhood)
 
 ---
 
@@ -459,7 +459,7 @@ Deposit successful!
 - ✅ Both transaction URLs have "0x" prefix
 - ✅ Balance updated for Safe address in BalanceTracker contract
 
-**Supported Chains**: gnosis, base, polygon, optimism, robinhood, arbitrum, celo (`usdc` only on robinhood, arbitrum and celo; `usdc` is USDG on Robinhood)
+**Supported Chains**: gnosis, base, polygon, optimism, robinhood, arbitrum, celo (only `usdc` on robinhood, arbitrum and celo, where OLAS is off; `usdc` is USDG on Robinhood)
 
 ---
 
