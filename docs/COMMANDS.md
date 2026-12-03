@@ -137,7 +137,7 @@ ENV VARS:
 
 ```
 mechx mech list --chain-config gnosis
-├─ Subgraph GraphQL API (MECHX_SUBGRAPH_URL) ← Optional override
+├─ Subgraph GraphQL API (MECHX_SUBGRAPH_URL) ← Override; required on arbitrum/celo
 │  └─ Query: MechsOrderedByServiceDeliveries
 │     ├─ Returns: service IDs, addresses, delivery counts
 │     └─ Filters: totalDeliveries > 0
@@ -146,24 +146,24 @@ mechx mech list --chain-config gnosis
 
 ENV VARS:
   MECHX_MARKETPLACE_BASE_SQUID_URL / MECHX_MARKETPLACE_POLYGON_SQUID_URL (required for the corresponding chain)
-  MECHX_SUBGRAPH_URL (required on arbitrum and celo; an optional override on gnosis, optimism and robinhood; must speak the configured dialect)
+  MECHX_SUBGRAPH_URL (required on arbitrum and celo; on any chain it replaces the endpoint, a squid variable included; must speak the configured dialect)
 
 NOTES:
   - Read-only command, no transactions
   - Does NOT use HTTP RPC
-  - Defaults exist for gnosis, optimism and robinhood; configure Base/Polygon squid variables first; arbitrum and celo need MECHX_SUBGRAPH_URL
-  - On gnosis, optimism and robinhood, MECHX_SUBGRAPH_URL only overrides the default (on robinhood, it must also be a squid)
+  - Which chains have a default indexer: see the Subgraph bullet under the chain table
+  - On robinhood, an override must also be a squid
 ```
 
 ### 6b. mech info
 
 ```
 mechx mech info --chain-config gnosis --address 0x...
-├─ Subgraph GraphQL API (MECHX_SUBGRAPH_URL) ← Optional override
+├─ Subgraph GraphQL API (MECHX_SUBGRAPH_URL) ← Override; required on arbitrum/celo
 │  └─ Query: MechRecord (delivery record, payment type, creation block, manifest hash)
 ├─ IPFS Gateway
 │  └─ Fetch the mech's manifest
-├─ Registry subgraph (MECHX_REGISTRY_SUBGRAPH_URL) ← Optional override
+├─ Registry subgraph (MECHX_REGISTRY_SUBGRAPH_URL) ← Override; no default on arbitrum/celo
 │  └─ Query: ServiceAgentId (only when the manifest names an operator)
 ├─ Operator domain
 │  └─ Fetch https://<domain>/.well-known/agent-registration.json (no redirects)
@@ -173,8 +173,8 @@ mechx mech info --chain-config gnosis --address 0x...
 ENV VARS:
   MECHX_MARKETPLACE_BASE_SQUID_URL / MECHX_MARKETPLACE_POLYGON_SQUID_URL (required for the corresponding chain)
   MECHX_REGISTRY_BASE_SQUID_URL / MECHX_REGISTRY_POLYGON_SQUID_URL (registry for the corresponding chain; without it the operator domain is unverified)
-  MECHX_SUBGRAPH_URL (required on arbitrum and celo; an optional override on gnosis, optimism and robinhood)
-  MECHX_REGISTRY_SUBGRAPH_URL (no default on arbitrum and celo, where without it the operator domain is unverified; an optional override on gnosis, optimism and robinhood)
+  MECHX_SUBGRAPH_URL (required on arbitrum and celo; on any chain it replaces the endpoint, a squid variable included)
+  MECHX_REGISTRY_SUBGRAPH_URL (no default on arbitrum and celo, where without it the operator domain is unverified; on any chain it replaces the registry endpoint)
 
 NOTES:
   - Read-only command, no transactions; does NOT use HTTP RPC
@@ -269,7 +269,7 @@ NOTES:
 
 **Legend:**
 - ✓ = Required for command to work
-- ○ = Optional (uses default from mechs.json if not set)
+- ○ = Optional where mechs.json has a default (for `MECHX_SUBGRAPH_URL`: required on Arbitrum and Celo; see Subgraph under the chain table)
 - Empty = Not used
 
 ## Chain Support Matrix
@@ -294,10 +294,10 @@ All commands require `--chain-config` with one of these seven chain names. Arbit
 - **Native Payment**: Supports `deposit native` command for prepaid native token deposits (Gnosis, Base, Polygon, Optimism, Robinhood, Arbitrum, Celo)
 - **NVM Subscriptions**: Supports `subscription purchase` command for Nevermined subscription-based payments (Gnosis, Base)
 - **OLAS/USDC Token**: Payment token addresses configured in `infrastructure/config/contract_addresses.py`. On Robinhood the USDC payment type uses USDG, so `--token-type usdc` deposits USDG. Arbitrum and Celo take no OLAS yet: no OLAS mech can be created on their marketplaces
-- **Subgraph**: Default URLs are provided for Gnosis, Optimism and Robinhood. Base/Polygon require their `MECHX_MARKETPLACE_*_SQUID_URL` variables from the deployment operator. Robinhood's is the marketplace squid (SQD), marked `"subgraph_dialect": "squid"` so `mech list` sends the squid's query syntax. An override for Robinhood must also point at a squid. Arbitrum and Celo have no default: `mech list` and `mech info` there require `MECHX_SUBGRAPH_URL`, and without `MECHX_REGISTRY_SUBGRAPH_URL` `mech info` reports the operator domain as unverified (on Base/Polygon, likewise without `MECHX_REGISTRY_*_SQUID_URL`). On Gnosis, Optimism and Robinhood both are optional overrides.
+- **Subgraph**: Default URLs are provided for Gnosis, Optimism and Robinhood. Base/Polygon require their `MECHX_MARKETPLACE_*_SQUID_URL` variables from the deployment operator. Robinhood's is the marketplace squid (SQD), marked `"subgraph_dialect": "squid"` so `mech list` sends the squid's query syntax. An override for Robinhood must also point at a squid. Arbitrum and Celo have no default: `mech list` and `mech info` there require `MECHX_SUBGRAPH_URL`, and without `MECHX_REGISTRY_SUBGRAPH_URL` `mech info` reports the operator domain as unverified (on Base/Polygon, likewise without `MECHX_REGISTRY_*_SQUID_URL`). On any chain, `MECHX_SUBGRAPH_URL` and `MECHX_REGISTRY_SUBGRAPH_URL` replace the endpoints, the Base/Polygon squid variables included.
 
 **Command Requirements:**
-- `mech list`: Requires marketplace + a subgraph (defaults for Gnosis, Optimism and Robinhood; Base/Polygon require configured squid envs; Arbitrum/Celo require `MECHX_SUBGRAPH_URL`, an optional override on Gnosis, Optimism and Robinhood)
+- `mech list`: Requires marketplace + a subgraph (see Subgraph above)
 - `request`: Requires marketplace contract and standard Olas service registry
 - `deposit native`: Requires marketplace + native payment support (Gnosis, Base, Polygon, Optimism, Robinhood, Arbitrum, Celo)
 - `deposit token`: Requires marketplace + token addresses in config (Gnosis, Base, Polygon, Optimism; USDC type only on Arbitrum, Celo and Robinhood, with USDG on Robinhood)

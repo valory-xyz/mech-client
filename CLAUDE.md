@@ -64,7 +64,7 @@ export MECHX_CHAIN_RPC='https://mainnet.base.org'  # Base
 
 **Solution:**
 ```bash
-# Required on Arbitrum and Celo; on Gnosis, Optimism and Robinhood it overrides the default
+# Required on Arbitrum and Celo; on any chain it replaces the endpoint (on Base/Polygon, the squid variable too)
 export MECHX_SUBGRAPH_URL='https://your-custom-subgraph-url'
 
 # Default URLs (already configured):
