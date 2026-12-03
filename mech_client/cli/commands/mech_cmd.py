@@ -33,6 +33,7 @@ from mech_client.infrastructure.subgraph.queries import (
     query_mech_record,
     query_mm_mechs_info,
 )
+from mech_client.utils.constants import CHAIN_CONFIG_HELP
 from mech_client.utils.errors.exceptions import ManifestError
 from mech_client.utils.errors.handlers import handle_cli_errors
 from tabulate import tabulate  # type: ignore
@@ -120,7 +121,7 @@ def mech() -> None:
     "--chain-config",
     type=str,
     required=True,
-    help="Chain configuration name (gnosis, base, polygon, optimism, robinhood).",
+    help=CHAIN_CONFIG_HELP,
 )
 @handle_cli_errors
 def mech_list(chain_config: str) -> None:
@@ -132,13 +133,13 @@ def mech_list(chain_config: str) -> None:
     mechs the identification check confirms as Valory operated.
 
     Base/Polygon require MECHX_MARKETPLACE_BASE_SQUID_URL or
-    MECHX_MARKETPLACE_POLYGON_SQUID_URL from your deployment operator.
-    Other chains use configured defaults. Can be overridden with
-    MECHX_SUBGRAPH_URL environment variable.
+    MECHX_MARKETPLACE_POLYGON_SQUID_URL from your deployment operator, and
+    Arbitrum/Celo require MECHX_SUBGRAPH_URL. Other chains use configured
+    defaults, which MECHX_SUBGRAPH_URL overrides.
 
     Example: mechx mech list --chain-config gnosis
 
-    :param chain_config: Chain configuration name (gnosis, base, polygon, optimism, robinhood).
+    :param chain_config: Chain configuration name.
     """
     # Validate chain config
     validated_chain = validate_chain_config(chain_config)
@@ -196,7 +197,7 @@ def mech_list(chain_config: str) -> None:
     "--chain-config",
     type=str,
     required=True,
-    help="Chain configuration name (gnosis, base, polygon, optimism, robinhood).",
+    help=CHAIN_CONFIG_HELP,
 )
 @click.option(
     "--address",
@@ -217,7 +218,7 @@ def mech_info(chain_config: str, mech_address: str) -> None:
 
     Example: mechx mech info --chain-config gnosis --address 0x...
 
-    :param chain_config: Chain configuration name (gnosis, base, polygon, optimism, robinhood).
+    :param chain_config: Chain configuration name.
     :param mech_address: Address of the mech to report on.
     """
     validated_chain = validate_chain_config(chain_config)

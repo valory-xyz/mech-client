@@ -239,6 +239,16 @@ class TestValoryOperatedLabels:
         check.assert_called_once_with("0xaaa", 137)
 
 
+@pytest.mark.parametrize("command", ["list", "info"])
+def test_help_lists_every_marketplace_chain(command: str) -> None:
+    """Test mech list and info name Arbitrum and Celo among their chains."""
+    result = CliRunner().invoke(mech, [command, "--help"])
+
+    assert result.exit_code == 0
+    assert "arbitrum" in result.output
+    assert "celo" in result.output
+
+
 class TestMechListCommand:
     """Tests for mech list command."""
 
