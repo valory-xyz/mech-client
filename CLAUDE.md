@@ -265,7 +265,7 @@ def setup(self):
 
 ```python
 master_safe = "N/A"
-operate_chain = operate_chain_name(self.chain_config)  # arbitrum -> arbitrum_one
+operate_chain = operate_chain_name(self.chain_config)
 for chain_type, safe_address in master_wallet.safes.items():
     if hasattr(chain_type, "value") and chain_type.value == operate_chain:
         master_safe = str(safe_address)
