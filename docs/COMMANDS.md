@@ -152,7 +152,7 @@ NOTES:
   - Read-only command, no transactions
   - Does NOT use HTTP RPC
   - Which chains have a default indexer: see the Subgraph bullet under the chain table
-  - On robinhood, an override must also be a squid
+  - On base, polygon and robinhood, an override must also be a squid
 ```
 
 ### 6b. mech info
@@ -294,7 +294,7 @@ All commands require `--chain-config` with one of these seven chain names. Arbit
 - **Native Payment**: Supports `deposit native` command for prepaid native token deposits (Gnosis, Base, Polygon, Optimism, Robinhood, Arbitrum, Celo)
 - **NVM Subscriptions**: Supports `subscription purchase` command for Nevermined subscription-based payments (Gnosis, Base)
 - **OLAS/USDC Token**: Payment token addresses configured in `infrastructure/config/contract_addresses.py`. On Robinhood the USDC payment type uses USDG, so `--token-type usdc` deposits USDG. Arbitrum and Celo take no OLAS yet: no OLAS mech can be created on their marketplaces
-- **Subgraph**: Default URLs are provided for Gnosis, Optimism and Robinhood. Base/Polygon require their `MECHX_MARKETPLACE_*_SQUID_URL` variables from the deployment operator. Robinhood's is the marketplace squid (SQD), marked `"subgraph_dialect": "squid"` so `mech list` sends the squid's query syntax. An override for Robinhood must also point at a squid. Arbitrum and Celo have no default: `mech list` and `mech info` there require `MECHX_SUBGRAPH_URL`, and without `MECHX_REGISTRY_SUBGRAPH_URL` `mech info` reports the operator domain as unverified (on Base/Polygon, likewise without `MECHX_REGISTRY_*_SQUID_URL`). On any chain, `MECHX_SUBGRAPH_URL` and `MECHX_REGISTRY_SUBGRAPH_URL` replace the endpoints, the Base/Polygon squid variables included.
+- **Subgraph**: Default URLs are provided for Gnosis, Optimism and Robinhood. Base/Polygon require their `MECHX_MARKETPLACE_*_SQUID_URL` variables from the deployment operator. Robinhood's is the marketplace squid (SQD), marked `"subgraph_dialect": "squid"` so `mech list` sends the squid's query syntax. Base, Polygon and Robinhood read squids, so an override there must also point at a squid. Arbitrum and Celo have no default: `mech list` and `mech info` there require `MECHX_SUBGRAPH_URL`, and without `MECHX_REGISTRY_SUBGRAPH_URL` `mech info` reports the operator domain as unverified (on Base/Polygon, likewise without `MECHX_REGISTRY_*_SQUID_URL`). On any chain, `MECHX_SUBGRAPH_URL` and `MECHX_REGISTRY_SUBGRAPH_URL` replace the endpoints, the Base/Polygon squid variables included.
 
 **Command Requirements:**
 - `mech list`: Requires marketplace + a subgraph (see Subgraph above)
