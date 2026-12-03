@@ -110,13 +110,14 @@ class TestGetMechConfigIntegration:
         assert CHAIN_NAME_TO_ID["robinhood"] == 4663
 
     @pytest.mark.parametrize(
-        ("chain", "chain_id", "marketplace", "metadata"),
+        ("chain", "chain_id", "marketplace", "metadata", "rpc_url"),
         [
             pytest.param(
                 "arbitrum",
                 42161,
                 "0xf76953444C35F1FcE2F6CA1b167173357d3F5C17",
                 "0x02C26437B292D86c5F4F21bbCcE0771948274f84",
+                "https://arb1.arbitrum.io/rpc",
                 id="arbitrum",
             ),
             pytest.param(
@@ -124,6 +125,7 @@ class TestGetMechConfigIntegration:
                 42220,
                 "0x17d96ba4532fe91809326092fE4D5606A7B7a0d8",
                 "0xc096362fa6f4A4B1a9ea68b1043416f3381ce300",
+                "https://celo-rpc.publicnode.com",
                 id="celo",
             ),
         ],
@@ -135,8 +137,10 @@ class TestGetMechConfigIntegration:
         chain_id: int,
         marketplace: str,
         metadata: str,
+        rpc_url: str,
     ) -> None:
-        """Test a client-mode chain loads its marketplace but no indexer yet."""
+        """Test a client-mode chain loads its marketplace and default RPC, but no indexer yet."""
+        monkeypatch.delenv("MECHX_CHAIN_RPC", raising=False)
         monkeypatch.delenv("MECHX_SUBGRAPH_URL", raising=False)
         monkeypatch.delenv("MECHX_REGISTRY_SUBGRAPH_URL", raising=False)
 
@@ -145,9 +149,14 @@ class TestGetMechConfigIntegration:
         assert config.ledger_config.chain_id == chain_id
         assert config.mech_marketplace_contract == marketplace
         assert config.complementary_metadata_hash_address == metadata
+        assert config.rpc_url == config.ledger_config.address == rpc_url
         assert config.subgraph_url == config.registry_subgraph_url == ""
         assert CHAIN_ID_TO_NAME[chain_id] == chain
         assert CHAIN_NAME_TO_ID[chain] == chain_id
+
+    def test_arbitrum_gas_limit_covers_a_marketplace_request(self) -> None:
+        """Test Arbitrum's fallback gas limit covers a request (one used 453,526 gas)."""
+        assert get_mech_config("arbitrum").gas_limit >= 500_000
 
     def test_every_mechs_json_entry_loads_with_a_valid_dialect(self) -> None:
         """Test every chain shipped in mechs.json loads with a known dialect."""
