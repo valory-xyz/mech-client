@@ -173,8 +173,8 @@ mechx mech info --chain-config gnosis --address 0x...
 ENV VARS:
   MECHX_MARKETPLACE_BASE_SQUID_URL / MECHX_MARKETPLACE_POLYGON_SQUID_URL (required for the corresponding chain)
   MECHX_REGISTRY_BASE_SQUID_URL / MECHX_REGISTRY_POLYGON_SQUID_URL (registry for the corresponding chain; without it the operator domain is unverified)
-  MECHX_SUBGRAPH_URL (required on arbitrum and celo; on any chain it replaces the endpoint, a squid variable included)
-  MECHX_REGISTRY_SUBGRAPH_URL (no default on arbitrum and celo, where without it the operator domain is unverified; on any chain it replaces the registry endpoint)
+  MECHX_SUBGRAPH_URL (required on arbitrum and celo; on any chain it replaces the endpoint, a squid variable included; must speak the configured dialect)
+  MECHX_REGISTRY_SUBGRAPH_URL (no default on arbitrum and celo, where without it the operator domain is unverified; on any chain it replaces the registry endpoint; must speak the configured dialect)
 
 NOTES:
   - Read-only command, no transactions; does NOT use HTTP RPC
