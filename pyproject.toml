@@ -10,7 +10,7 @@ dependencies = [
     "gql>=3.4.1",
     "tabulate>=0.9.0,<0.10",
     "setuptools>=78.1.1,<82",
-    "olas-operate-middleware>=0.15.54,<0.16",
+    "olas-operate-middleware>=0.15.60,<0.16",
     "safe-eth-py>=7.18.0,<8",
     "click<9,>=8.1",
     "pip>=24.0",
@@ -36,10 +36,6 @@ dev = [
 [tool.uv]
 default-groups = "all"
 prerelease = "allow"
-
-# TODO: drop once olas-operate-middleware 0.15.60 is on PyPI.
-[tool.uv.sources]
-olas-operate-middleware = { git = "https://github.com/valory-xyz/olas-operate-middleware", rev = "c2d691bda69b0ee02cf24ba6105cafc97ec0ecf5" }
 
 [tool.tomte]
 # First-party Python lives at the repo root, not under packages/.
