@@ -335,3 +335,23 @@ class TestExtractRpcFromService:
         result = _extract_rpc_from_service(mock_service, "gnosis")
 
         assert result is None
+
+
+@patch("mech_client.infrastructure.operate.config_loader.OperateManager")
+def test_arbitrum_reads_the_service_operate_stores_as_arbitrum_one(
+    mock_manager_class: MagicMock,
+) -> None:
+    """Test the stored RPC is found for Arbitrum, which operate calls arbitrum_one."""
+    manager = mock_manager_class.return_value
+    manager.is_initialized.return_value = True
+    service = MagicMock()
+    service.chain_configs = {
+        "arbitrum_one": MagicMock(ledger_config=MagicMock(rpc="https://arb.rpc"))
+    }
+    service_manager = manager.operate.service_manager.return_value
+    service_manager.json = [
+        {"home_chain": "arbitrum_one", "service_config_id": "arb-id"}
+    ]
+    service_manager.load.return_value = service
+
+    assert load_rpc_from_operate("arbitrum") == "https://arb.rpc"

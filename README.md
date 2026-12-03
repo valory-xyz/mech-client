@@ -135,16 +135,16 @@ All commands require `--chain-config` with one of these seven chain names.
 | Polygon | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ |
 | Optimism | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ |
 | Robinhood | ✅ | ✅ | ✅ | ❌ | ❌ | ✅ (USDG) |
-| Arbitrum | ✅ | ❌ | ✅ | ❌ | ✅ | ✅ |
-| Celo | ✅ | ❌ | ✅ | ❌ | ✅ | ✅ |
+| Arbitrum | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ |
+| Celo | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ |
 
 **Notes:**
 - **Marketplace**: Chains with marketplace contracts deployed. All supported chains have marketplace support.
-- **Agent Mode**: Gnosis, Base, Polygon, Optimism and Robinhood support on-chain agent registration via `setup`.
+- **Agent Mode**: Gnosis, Base, Polygon, Optimism, Robinhood, Arbitrum and Celo support on-chain agent registration via `setup`.
 - **Native Payment**: Chains that support `deposit native` command for prepaid native token deposits.
 - **NVM Subscriptions**: Chains that support `subscription purchase` command for Nevermined subscription-based payments (Gnosis, Base only).
 - **OLAS/USDC Payments**: Chains that support `deposit token` command with OLAS or USDC tokens. On Robinhood the USDC payment type uses USDG, so `--token-type usdc` deposits USDG.
-- **Arbitrum and Celo** run in client mode only (`--client-mode`): requests, deposits and `tool` commands. `mech list` and `mech info` need an indexer, and these chains have none configured by default yet; `setup` is not available.
+- **Arbitrum and Celo** have no default indexer yet, so `mech list` and `mech info` are not available on them.
 - **Subgraph**: Gnosis, Optimism and Robinhood have default indexer URLs; Base and Polygon require `MECHX_MARKETPLACE_BASE_SQUID_URL` / `MECHX_MARKETPLACE_POLYGON_SQUID_URL`. Robinhood's is the marketplace squid (SQD), which takes a different query syntax that mech-client handles for you. The `MECHX_SUBGRAPH_URL` environment variable is optional and only needed to override defaults.
 
 ### Set up agent mode for on-chain interactions

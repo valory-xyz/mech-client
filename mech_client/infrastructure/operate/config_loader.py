@@ -21,6 +21,7 @@
 
 from typing import Any, Optional
 
+from mech_client.infrastructure.operate.chains import operate_chain_name
 from mech_client.infrastructure.operate.manager import OperateManager
 
 
@@ -31,7 +32,7 @@ def load_rpc_from_operate(chain_config: str) -> Optional[str]:
     This allows commands to reuse the RPC configuration without requiring
     MECHX_CHAIN_RPC to be set as an environment variable.
 
-    :param chain_config: Chain name (gnosis, base, polygon, optimism)
+    :param chain_config: Chain name
     :return: RPC URL from operate config, or None if not found
     """
     try:
@@ -41,13 +42,12 @@ def load_rpc_from_operate(chain_config: str) -> Optional[str]:
         if not manager.is_initialized():
             return None
 
-        # Find and load service for this chain
-        service_obj = _find_service_for_chain(manager.operate, chain_config)
+        operate_chain = operate_chain_name(chain_config)
+        service_obj = _find_service_for_chain(manager.operate, operate_chain)
         if not service_obj:
             return None
 
-        # Extract RPC from service configuration
-        return _extract_rpc_from_service(service_obj, chain_config)
+        return _extract_rpc_from_service(service_obj, operate_chain)
 
     except Exception:  # pylint: disable=broad-except
         # If there's any error reading from operate config, return None

@@ -74,18 +74,18 @@ All commands require `--chain-config` with one of these seven chain names.
 | Polygon | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ |
 | Optimism | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ |
 | Robinhood | ✅ | ✅ | ✅ | ❌ | ❌ | ✅ (USDG) |
-| Arbitrum | ✅ | ❌ | ✅ | ❌ | ✅ | ✅ |
-| Celo | ✅ | ❌ | ✅ | ❌ | ✅ | ✅ |
+| Arbitrum | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ |
+| Celo | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ |
 
 **Key:**
 - **Marketplace**: All supported chains have marketplace contracts deployed.
-- **Agent Mode**: Gnosis, Base, Polygon, Optimism and Robinhood support on-chain agent registration via `setup`.
+- **Agent Mode**: Gnosis, Base, Polygon, Optimism, Robinhood, Arbitrum and Celo support on-chain agent registration via `setup`.
 - **Native Payment**: Chains supporting `deposit native` command for prepaid native token deposits.
 - **NVM Subscriptions**: Chains supporting `subscription purchase` command for Nevermined subscription-based payments (Gnosis, Base only).
 - **OLAS/USDC Payments**: Chains supporting `deposit token` command with OLAS or USDC tokens. On Robinhood the USDC payment type uses USDG, so `--token-type usdc` deposits USDG.
 
 **Important Notes:**
-- Arbitrum and Celo run in client mode only (`--client-mode`): requests, deposits and `tool` commands. `mech list` and `mech info` need an indexer, and these chains have none configured by default yet; `setup` is not available.
+- Arbitrum and Celo have no default indexer yet, so `mech list` and `mech info` are not available on them.
 - The `mech list` command works on all supported chains (except Arbitrum and Celo) after configuring Base/Polygon squid variables; other chains have defaults (on Robinhood, the marketplace squid). The `MECHX_SUBGRAPH_URL` environment variable is optional and only needed to override defaults.
 - For other marketplace commands (`request`, deposits), subgraph is not required.
 
@@ -107,7 +107,7 @@ Follow the instructions in the corresponding section.
 mechx mech list --chain-config <chain-config>
 ```
 
-Replace `<chain-config>` by the chosen network. Supported marketplace chains: gnosis, base, polygon, optimism, robinhood, arbitrum, celo.
+Replace `<chain-config>` by the chosen network. Supported marketplace chains: gnosis, base, polygon, optimism, robinhood.
 
 **Note**: Gnosis, Optimism and Robinhood have default indexer URLs; Base and Polygon require `MECHX_MARKETPLACE_BASE_SQUID_URL` / `MECHX_MARKETPLACE_POLYGON_SQUID_URL` (on Robinhood, the marketplace squid). You can optionally override the default:
 ```bash

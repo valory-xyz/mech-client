@@ -235,6 +235,38 @@ class TestFetchAgentModeKeys:
     @patch("mech_client.infrastructure.operate.key_manager.KeysManager")
     @patch("mech_client.infrastructure.operate.key_manager.EnvironmentConfig.load")
     @patch("mech_client.infrastructure.operate.key_manager.operate_logger")
+    def test_arbitrum_finds_the_service_operate_stores_as_arbitrum_one(
+        self,
+        _mock_logger: MagicMock,
+        _mock_env_load: MagicMock,
+        _mock_keys_manager_cls: MagicMock,
+        mock_operate_manager_cls: MagicMock,
+    ) -> None:
+        """Test Arbitrum keys resolve from the service operate calls arbitrum_one."""
+        from mech_client.infrastructure.operate.key_manager import (  # pylint: disable=import-outside-toplevel
+            fetch_agent_mode_keys,
+        )
+
+        service_manager = (
+            mock_operate_manager_cls.return_value.operate.service_manager.return_value
+        )
+        service_manager.json = [
+            {"home_chain": "arbitrum_one", "service_config_id": "arb-id"}
+        ]
+        service = service_manager.load.return_value
+        service.agent_addresses = ["0xAgent"]
+        service.chain_configs = {
+            "arbitrum_one": MagicMock(chain_data=MagicMock(multisig="0xArbSafe"))
+        }
+
+        safe_address, _, _ = fetch_agent_mode_keys("arbitrum")
+
+        assert safe_address == "0xArbSafe"
+
+    @patch("mech_client.infrastructure.operate.key_manager.OperateManager")
+    @patch("mech_client.infrastructure.operate.key_manager.KeysManager")
+    @patch("mech_client.infrastructure.operate.key_manager.EnvironmentConfig.load")
+    @patch("mech_client.infrastructure.operate.key_manager.operate_logger")
     def test_raises_when_no_service_for_chain(
         self,
         mock_logger: MagicMock,
