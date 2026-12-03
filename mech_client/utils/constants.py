@@ -54,6 +54,11 @@ SUPPORTED_MARKETPLACE_CHAINS = [
     "celo",
 ]
 
+# Help for client-mode --chain-config options
+CHAIN_CONFIG_HELP = (
+    f"Chain configuration name ({', '.join(SUPPORTED_MARKETPLACE_CHAINS)})."
+)
+
 # Chains supporting NVM subscriptions
 NVM_SUPPORTED_CHAINS = [
     "gnosis",

@@ -29,7 +29,7 @@ from click import ClickException
 from mech_client.cli.validators import validate_ethereum_address
 from mech_client.infrastructure.config import get_mech_config
 from mech_client.infrastructure.operate.key_manager import fetch_agent_mode_keys
-from mech_client.utils.constants import DEFAULT_PRIVATE_KEY_FILE
+from mech_client.utils.constants import CHAIN_CONFIG_HELP, DEFAULT_PRIVATE_KEY_FILE
 from safe_eth.eth import EthereumClient
 
 
@@ -156,6 +156,6 @@ def common_wallet_options(func: F) -> F:
         "--chain-config",
         type=str,
         required=True,
-        help="Chain configuration name (gnosis, base, polygon, optimism, robinhood, arbitrum, celo).",
+        help=CHAIN_CONFIG_HELP,
     )(func)
     return func

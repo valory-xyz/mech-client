@@ -44,7 +44,7 @@ CHAIN_TO_TEMPLATE = {
     "--chain-config",
     type=str,
     required=True,
-    help="Chain configuration name (gnosis, base, polygon, optimism, robinhood, arbitrum, celo).",
+    help=f"Chain configuration name ({', '.join(CHAIN_TO_TEMPLATE)}).",
 )
 @handle_cli_errors
 def setup(chain_config: str) -> None:
@@ -56,7 +56,7 @@ def setup(chain_config: str) -> None:
 
     Example: mechx setup --chain-config gnosis
 
-    :param chain_config: Chain configuration name (gnosis, base, polygon, optimism, robinhood, arbitrum, celo).
+    :param chain_config: Chain configuration name.
     """
     # Validate chain config
     validated_chain = validate_chain_config(chain_config)
