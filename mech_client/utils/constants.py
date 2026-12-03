@@ -22,17 +22,12 @@
 from typing import Iterable
 
 from mech_client.infrastructure.config.constants import (
-    CHAIN_ID_ARBITRUM,
     CHAIN_ID_BASE,
-    CHAIN_ID_CELO,
-    CHAIN_ID_ETHEREUM,
     CHAIN_ID_GNOSIS,
     CHAIN_ID_OPTIMISM,
     CHAIN_ID_POLYGON,
     CHAIN_ID_ROBINHOOD,
-)
-from mech_client.infrastructure.config.constants import (
-    CHAIN_ID_TO_NAME as _CHAIN_ID_TO_NAME,
+    CHAIN_ID_TO_NAME,
 )
 
 # CLI and user-facing constants
@@ -103,17 +98,12 @@ TEMPLATE_POLYGON = "mech_client_polygon.json"
 TEMPLATE_OPTIMISM = "mech_client_optimism.json"
 
 
-# Chain ids and names, defined once in infrastructure/config/constants.py
-CHAIN_ID_TO_NAME = _CHAIN_ID_TO_NAME
 CHAIN_NAME_TO_ID = {name: chain_id for chain_id, name in CHAIN_ID_TO_NAME.items()}
 GNOSIS_CHAIN_ID = CHAIN_ID_GNOSIS
 BASE_CHAIN_ID = CHAIN_ID_BASE
 POLYGON_CHAIN_ID = CHAIN_ID_POLYGON
 OPTIMISM_CHAIN_ID = CHAIN_ID_OPTIMISM
 ROBINHOOD_CHAIN_ID = CHAIN_ID_ROBINHOOD
-ARBITRUM_CHAIN_ID = CHAIN_ID_ARBITRUM
-CELO_CHAIN_ID = CHAIN_ID_CELO
-ETHEREUM_CHAIN_ID = CHAIN_ID_ETHEREUM
 
 # Safe multisig constants
 SAFE_VERSION = "1.3.0"
