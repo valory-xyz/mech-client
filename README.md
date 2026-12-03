@@ -670,7 +670,7 @@ The allocator's lock covers whatever `send` does, so `send` should only send. `s
 
 `ToolManager.read_tools_metadata(service_id)` returns `MetadataRead(document, error)` and never raises for an unreadable document (a gateway error status, or a chain with no metadata contract, is a cause too; causes are redacted). A `MetadataRead` holds exactly one of the two (`MetadataRead.ok(document)`, `MetadataRead.failed(error)`). `offchain_blocker(read)` gives a short reason, naming the cause, why a mech cannot take offchain requests, or `None`.
 
-For chat tools the prompt is an OpenAI-style messages list as JSON (`is_chat_prompt(prompt)`), and `chat_report(delivery)` returns `{"completion", "usage"}` from a delivery, or `None`; `None` also covers a delivery that could not be fetched, so check `delivery.data` first to tell the two apart.
+For chat tools the prompt is an OpenAI-style messages list as JSON (`is_chat_prompt(prompt)`), and `chat_report(delivery)` returns `{"completion", "usage"}` from a delivery, or `None`; `None` also covers a delivery that could not be fetched, so check `delivery.data` first to tell the two apart. The usage is the one the message reports, or else the token counts of the mech's `cost_dict` in the delivery.
 
 You can also use the Mech Client to programmatically fetch tools for marketplace mechs in your Python project, as well as retrieve descriptions and input/output schemas for specific tools given their unique identifier.
 
