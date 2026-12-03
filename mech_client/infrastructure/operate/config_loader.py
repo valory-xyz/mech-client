@@ -21,10 +21,7 @@
 
 from typing import Any, Optional
 
-from mech_client.infrastructure.operate.chains import (
-    find_operate_service,
-    operate_chain_name,
-)
+from mech_client.infrastructure.operate.chains import find_operate_service
 from mech_client.infrastructure.operate.manager import OperateManager
 
 
@@ -45,11 +42,11 @@ def load_rpc_from_operate(chain_config: str) -> Optional[str]:
         if not manager.is_initialized():
             return None
 
-        service_obj = find_operate_service(manager.operate, chain_config)
-        if not service_obj:
+        found = find_operate_service(manager.operate, chain_config)
+        if not found:
             return None
 
-        return _extract_rpc_from_service(service_obj, operate_chain_name(chain_config))
+        return _extract_rpc_from_chain_entry(found.chain_entry)
 
     except Exception:  # pylint: disable=broad-except
         # If there's any error reading from operate config, return None
@@ -57,17 +54,15 @@ def load_rpc_from_operate(chain_config: str) -> Optional[str]:
         return None
 
 
-def _extract_rpc_from_service(service_obj: Any, operate_chain: str) -> Optional[str]:
-    """Extract RPC URL from service configuration.
+def _extract_rpc_from_chain_entry(chain_data: Optional[Any]) -> Optional[str]:
+    """Extract RPC URL from a service's configuration on one chain.
 
-    :param service_obj: Service object
-    :param operate_chain: The chain as operate names it
+    :param chain_data: The service's ``chain_configs`` entry, or None
     :return: RPC URL or None
     """
-    if operate_chain not in service_obj.chain_configs:
+    if chain_data is None:
         return None
 
-    chain_data = service_obj.chain_configs[operate_chain]
     if not hasattr(chain_data, "ledger_config") or not chain_data.ledger_config:
         return None
 

@@ -22,10 +22,7 @@
 from typing import Optional, Tuple
 
 from mech_client.infrastructure.config.environment import EnvironmentConfig
-from mech_client.infrastructure.operate.chains import (
-    find_operate_service,
-    operate_chain_name,
-)
+from mech_client.infrastructure.operate.chains import find_operate_service
 from mech_client.infrastructure.operate.manager import OperateManager
 from operate.cli import logger as operate_logger
 from operate.services.manage import KeysManager
@@ -55,17 +52,16 @@ def fetch_agent_mode_keys(chain_config: str) -> Tuple[str, str, Optional[str]]:
         password=operate.password,
     )
 
-    service = find_operate_service(operate, chain_config)
-    if not service:
+    found = find_operate_service(operate, chain_config)
+    if not found or found.chain_entry is None:
         raise Exception(
             f"Cannot find deployed service id for chain {chain_config}. "
             f"Setup agent mode for this chain using 'mechx setup' command."
         )
 
-    agent_address = service.agent_addresses[0]
+    agent_address = found.service.agent_addresses[0]
     key_path = keys_manager.get_private_key_file(agent_address)
-    operate_chain = operate_chain_name(chain_config)
-    safe_address = service.chain_configs[operate_chain].chain_data.multisig
+    safe_address = found.chain_entry.chain_data.multisig
 
     env_config = EnvironmentConfig.load()
     return safe_address, str(key_path), env_config.operate_password

@@ -139,22 +139,21 @@ class SetupService:
                     master_safe = str(safe_address)
                     break
 
-            service = find_operate_service(operate, self.chain_config)
-            if not service:
+            found = find_operate_service(operate, self.chain_config)
+            if not found:
                 logger.error("Could not find a service for %s", self.chain_config)
                 return None
 
+            service, chain_entry = found
             agent_eoa = service.agent_addresses[0] if service.agent_addresses else "N/A"
             agent_safe = (
-                service.chain_configs[operate_chain].chain_data.multisig
-                if operate_chain in service.chain_configs
-                else "N/A"
+                chain_entry.chain_data.multisig if chain_entry is not None else "N/A"
             )
 
             # Get service token ID for marketplace URL
             service_token = None
-            if operate_chain in service.chain_configs:
-                token = service.chain_configs[operate_chain].chain_data.token
+            if chain_entry is not None:
+                token = chain_entry.chain_data.token
                 # Token is -1 if not yet deployed on-chain
                 if token != -1:
                     service_token = token

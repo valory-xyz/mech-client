@@ -24,7 +24,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from mech_client.infrastructure.operate.config_loader import (
-    _extract_rpc_from_service,
+    _extract_rpc_from_chain_entry,
     load_rpc_from_operate,
 )
 
@@ -202,8 +202,8 @@ class TestLoadRpcFromOperate:
         assert result is None
 
 
-class TestExtractRpcFromService:
-    """Tests for _extract_rpc_from_service helper function."""
+class TestExtractRpcFromChainEntry:
+    """Tests for _extract_rpc_from_chain_entry helper function."""
 
     def test_extracts_rpc_successfully(self) -> None:
         """Test successful RPC extraction."""
@@ -213,19 +213,13 @@ class TestExtractRpcFromService:
         mock_chain_data = MagicMock()
         mock_chain_data.ledger_config = mock_ledger_config
 
-        mock_service = MagicMock()
-        mock_service.chain_configs = {"gnosis": mock_chain_data}
-
-        result = _extract_rpc_from_service(mock_service, "gnosis")
+        result = _extract_rpc_from_chain_entry(mock_chain_data)
 
         assert result == "https://test.rpc.com"
 
-    def test_returns_none_when_chain_not_in_configs(self) -> None:
-        """Test None returned when chain not in chain_configs."""
-        mock_service = MagicMock()
-        mock_service.chain_configs = {"base": MagicMock()}
-
-        result = _extract_rpc_from_service(mock_service, "gnosis")
+    def test_returns_none_without_a_chain_entry(self) -> None:
+        """Test None returned when the service has no entry for the chain."""
+        result = _extract_rpc_from_chain_entry(None)
 
         assert result is None
 
@@ -234,10 +228,7 @@ class TestExtractRpcFromService:
         mock_chain_data = MagicMock()
         mock_chain_data.ledger_config = None
 
-        mock_service = MagicMock()
-        mock_service.chain_configs = {"gnosis": mock_chain_data}
-
-        result = _extract_rpc_from_service(mock_service, "gnosis")
+        result = _extract_rpc_from_chain_entry(mock_chain_data)
 
         assert result is None
 
@@ -245,10 +236,7 @@ class TestExtractRpcFromService:
         """Test None returned when ledger_config attribute doesn't exist."""
         mock_chain_data = MagicMock(spec=[])  # No attributes
 
-        mock_service = MagicMock()
-        mock_service.chain_configs = {"gnosis": mock_chain_data}
-
-        result = _extract_rpc_from_service(mock_service, "gnosis")
+        result = _extract_rpc_from_chain_entry(mock_chain_data)
 
         assert result is None
 
@@ -260,10 +248,7 @@ class TestExtractRpcFromService:
         mock_chain_data = MagicMock()
         mock_chain_data.ledger_config = mock_ledger_config
 
-        mock_service = MagicMock()
-        mock_service.chain_configs = {"gnosis": mock_chain_data}
-
-        result = _extract_rpc_from_service(mock_service, "gnosis")
+        result = _extract_rpc_from_chain_entry(mock_chain_data)
 
         assert result is None
 
@@ -274,10 +259,7 @@ class TestExtractRpcFromService:
         mock_chain_data = MagicMock()
         mock_chain_data.ledger_config = mock_ledger_config
 
-        mock_service = MagicMock()
-        mock_service.chain_configs = {"gnosis": mock_chain_data}
-
-        result = _extract_rpc_from_service(mock_service, "gnosis")
+        result = _extract_rpc_from_chain_entry(mock_chain_data)
 
         assert result is None
 

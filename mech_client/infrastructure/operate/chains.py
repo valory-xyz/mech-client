@@ -17,9 +17,9 @@
 #
 # ------------------------------------------------------------------------------
 
-"""Chain names as the operate middleware spells them."""
+"""Chain names as the operate middleware spells them, and the service lookup by them."""
 
-from typing import Any, Optional
+from typing import Any, NamedTuple, Optional
 
 _OPERATE_CHAIN_NAMES = {"arbitrum": "arbitrum_one"}
 
@@ -34,17 +34,30 @@ def operate_chain_name(chain_config: str) -> str:
     return _OPERATE_CHAIN_NAMES.get(chain_config, chain_config)
 
 
-def find_operate_service(operate: Any, chain_config: str) -> Optional[Any]:
+class OperateChainService(NamedTuple):
+    """An operate service and its configuration on the chain it was found for."""
+
+    service: Any
+    chain_entry: Optional[Any]
+
+
+def find_operate_service(
+    operate: Any, chain_config: str
+) -> Optional[OperateChainService]:
     """
     Load the operate service whose home chain is a mech-client chain.
 
     :param operate: OperateApp instance
     :param chain_config: Chain configuration name
-    :return: The loaded service, or None if none is set up for that chain
+    :return: The service and its ``chain_configs`` entry for that chain
+        (None when the service has none), or None if no service is set up there
     """
     operate_chain = operate_chain_name(chain_config)
     service_manager = operate.service_manager()
-    for service in service_manager.json:
-        if service["home_chain"] == operate_chain:
-            return service_manager.load(service["service_config_id"])
+    for service_json in service_manager.json:
+        if service_json["home_chain"] == operate_chain:
+            service = service_manager.load(service_json["service_config_id"])
+            return OperateChainService(
+                service, service.chain_configs.get(operate_chain)
+            )
     return None

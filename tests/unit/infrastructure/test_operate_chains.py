@@ -42,11 +42,28 @@ class TestFindOperateService:
             [{"home_chain": "gnosis", "service_config_id": "test-service"}]
         )
 
+        service_manager = operate.service_manager.return_value
+        service = service_manager.load.return_value
+        service.chain_configs = {"gnosis": "gnosis-entry"}
+
         result = find_operate_service(operate, "gnosis")
 
-        service_manager = operate.service_manager.return_value
-        assert result == service_manager.load.return_value
+        assert result == (service, "gnosis-entry")
         service_manager.load.assert_called_once_with("test-service")
+
+    def test_chain_entry_is_none_when_the_service_has_none_for_the_chain(
+        self,
+    ) -> None:
+        """Test a service without a chain_configs entry for the chain has none."""
+        operate = _operate_with(
+            [{"home_chain": "gnosis", "service_config_id": "test-service"}]
+        )
+        operate.service_manager.return_value.load.return_value.chain_configs = {}
+
+        result = find_operate_service(operate, "gnosis")
+
+        assert result is not None
+        assert result.chain_entry is None
 
     def test_returns_none_without_a_service_on_the_chain(self) -> None:
         """Test None is returned when no service is set up on the chain."""
@@ -72,10 +89,15 @@ class TestFindOperateService:
         )
 
     def test_finds_arbitrum_under_its_operate_name(self) -> None:
-        """Test an Arbitrum service, stored as arbitrum_one, is found."""
+        """Test an Arbitrum service and its entry, stored as arbitrum_one, are found."""
         operate = _operate_with(
             [{"home_chain": "arbitrum_one", "service_config_id": "arb-id"}]
         )
+        service = operate.service_manager.return_value.load.return_value
+        service.chain_configs = {"arbitrum_one": "arb-entry"}
 
-        assert find_operate_service(operate, "arbitrum") is not None
+        result = find_operate_service(operate, "arbitrum")
+
+        assert result is not None
+        assert result.chain_entry == "arb-entry"
         operate.service_manager.return_value.load.assert_called_once_with("arb-id")
