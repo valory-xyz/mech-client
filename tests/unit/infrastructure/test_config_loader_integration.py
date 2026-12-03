@@ -141,8 +141,6 @@ class TestGetMechConfigIntegration:
     ) -> None:
         """Test a client-mode chain loads its marketplace and default RPC, but no indexer yet."""
         monkeypatch.delenv("MECHX_CHAIN_RPC", raising=False)
-        monkeypatch.delenv("MECHX_SUBGRAPH_URL", raising=False)
-        monkeypatch.delenv("MECHX_REGISTRY_SUBGRAPH_URL", raising=False)
 
         config = get_mech_config(chain)
 
@@ -151,6 +149,8 @@ class TestGetMechConfigIntegration:
         assert config.complementary_metadata_hash_address == metadata
         assert config.rpc_url == config.ledger_config.address == rpc_url
         assert config.subgraph_url == config.registry_subgraph_url == ""
+        assert config.subgraph_url_env is None
+        assert config.registry_subgraph_url_env is None
         assert CHAIN_ID_TO_NAME[chain_id] == chain
         assert CHAIN_NAME_TO_ID[chain] == chain_id
 
