@@ -25,6 +25,7 @@ import click
 from click import ClickException
 from mech_client.cli.validators import validate_chain_config
 from mech_client.services.setup_service import SetupService
+from mech_client.utils.constants import chain_config_help
 from mech_client.utils.errors.handlers import handle_cli_errors
 
 CURR_DIR = Path(__file__).resolve().parent.parent.parent
@@ -44,7 +45,7 @@ CHAIN_TO_TEMPLATE = {
     "--chain-config",
     type=str,
     required=True,
-    help=f"Chain configuration name ({', '.join(CHAIN_TO_TEMPLATE)}).",
+    help=chain_config_help(CHAIN_TO_TEMPLATE),
 )
 @handle_cli_errors
 def setup(chain_config: str) -> None:

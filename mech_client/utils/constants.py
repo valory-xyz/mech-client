@@ -19,6 +19,8 @@
 
 """Shared application-level constants."""
 
+from typing import Iterable
+
 # CLI and user-facing constants
 OPERATE_FOLDER_NAME = ".operate_mech_client"
 SETUP_MODE_COMMAND = "setup"
@@ -54,10 +56,18 @@ SUPPORTED_MARKETPLACE_CHAINS = [
     "celo",
 ]
 
-# Help for client-mode --chain-config options
-CHAIN_CONFIG_HELP = (
-    f"Chain configuration name ({', '.join(SUPPORTED_MARKETPLACE_CHAINS)})."
-)
+
+def chain_config_help(chains: Iterable[str]) -> str:
+    """
+    Return the --chain-config help naming the chains a command accepts.
+
+    :param chains: The chain configuration names
+    :return: The help text
+    """
+    return f"Chain configuration name ({', '.join(chains)})."
+
+
+CHAIN_CONFIG_HELP = chain_config_help(SUPPORTED_MARKETPLACE_CHAINS)
 
 # Chains supporting NVM subscriptions
 NVM_SUPPORTED_CHAINS = [

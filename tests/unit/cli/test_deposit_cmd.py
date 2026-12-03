@@ -148,6 +148,10 @@ class TestDepositNativeCommand:
         # Should fail with marketplace not supported error
         assert result.exit_code == 1
         assert "does not support marketplace deposits" in result.output
+        assert (
+            "Supported chains: gnosis, base, polygon, optimism, robinhood, arbitrum, celo"
+            in result.output
+        )
 
     def test_deposit_native_invalid_chain(self) -> None:
         """Test deposit native with invalid chain config."""
@@ -559,6 +563,10 @@ class TestDepositTokenCommand:
 
         assert result.exit_code == 1
         assert "does not support marketplace deposits" in result.output
+        assert (
+            "Supported chains: gnosis, base, polygon, optimism, robinhood, arbitrum, celo"
+            in result.output
+        )
 
     def test_deposit_token_invalid_amount(self) -> None:
         """Test deposit token with invalid amount."""
