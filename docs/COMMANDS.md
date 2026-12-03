@@ -297,7 +297,7 @@ All commands require `--chain-config` with one of these seven chain names. Arbit
 - **Subgraph**: Default URLs are provided for Gnosis, Optimism and Robinhood. Base/Polygon require their `MECHX_MARKETPLACE_*_SQUID_URL` variables from the deployment operator. Robinhood's is the marketplace squid (SQD), marked `"subgraph_dialect": "squid"` so `mech list` sends the squid's query syntax. An override for Robinhood must also point at a squid. Arbitrum and Celo have no default: `mech list` and `mech info` there require `MECHX_SUBGRAPH_URL`, and without `MECHX_REGISTRY_SUBGRAPH_URL` `mech info` reports the operator domain as unverified (on Base/Polygon, likewise without `MECHX_REGISTRY_*_SQUID_URL`). On Gnosis, Optimism and Robinhood both are optional overrides.
 
 **Command Requirements:**
-- `mech list`: Requires marketplace + a subgraph (defaults for Gnosis, Optimism and Robinhood; Base/Polygon require configured squid envs; Arbitrum/Celo require `MECHX_SUBGRAPH_URL`, an optional override elsewhere)
+- `mech list`: Requires marketplace + a subgraph (defaults for Gnosis, Optimism and Robinhood; Base/Polygon require configured squid envs; Arbitrum/Celo require `MECHX_SUBGRAPH_URL`, an optional override on Gnosis, Optimism and Robinhood)
 - `request`: Requires marketplace contract and standard Olas service registry
 - `deposit native`: Requires marketplace + native payment support (Gnosis, Base, Polygon, Optimism, Robinhood, Arbitrum, Celo)
 - `deposit token`: Requires marketplace + token addresses in config (Gnosis, Base, Polygon, Optimism; USDC type only on Arbitrum, Celo and Robinhood, with USDG on Robinhood)
