@@ -86,7 +86,7 @@ All commands require `--chain-config` with one of these seven chain names.
 
 **Important Notes:**
 - Arbitrum and Celo have no default indexer yet: `mech list` and `mech info` there need `MECHX_SUBGRAPH_URL` (and `MECHX_REGISTRY_SUBGRAPH_URL`).
-- The `mech list` command works on all supported chains except Arbitrum and Celo after configuring Base/Polygon squid variables; other chains have defaults (on Robinhood, the marketplace squid). The `MECHX_SUBGRAPH_URL` environment variable is optional and only needed to override defaults.
+- The `mech list` command works on Gnosis, Optimism and Robinhood with their default indexers (on Robinhood, the marketplace squid), and on Base and Polygon once their squid variables are set. On those chains `MECHX_SUBGRAPH_URL` is optional and only overrides the default.
 - For other marketplace commands (`request`, deposits), subgraph is not required.
 
 ## 1. How to Send a request to a Mech (registered on the Mech MarketPlace)
