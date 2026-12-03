@@ -37,6 +37,10 @@ dev = [
 default-groups = "all"
 prerelease = "allow"
 
+# TODO: drop once olas-operate-middleware 0.15.60 is on PyPI.
+[tool.uv.sources]
+olas-operate-middleware = { git = "https://github.com/valory-xyz/olas-operate-middleware", rev = "c2d691bda69b0ee02cf24ba6105cafc97ec0ecf5" }
+
 [tool.tomte]
 # First-party Python lives at the repo root, not under packages/.
 service_specific_packages = ["mech_client", "scripts"]
