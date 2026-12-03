@@ -152,7 +152,6 @@ NOTES:
   - Read-only command, no transactions
   - Does NOT use HTTP RPC
   - Which chains have a default indexer: see the Subgraph bullet under the chain table
-  - On base, polygon and robinhood, an override must also be a squid
 ```
 
 ### 6b. mech info
