@@ -187,17 +187,7 @@ class TestGetMechConfigIntegration:
 
     def test_ledger_config_fields_populated(self) -> None:
         """Test ledger_config is properly populated for all chains."""
-        chains = [
-            "gnosis",
-            "base",
-            "polygon",
-            "optimism",
-            "robinhood",
-            "arbitrum",
-            "celo",
-        ]
-
-        for chain in chains:
+        for chain in json.loads(MECH_CONFIGS.read_text()):
             config = get_mech_config(chain)
             ledger_config = config.ledger_config
 
