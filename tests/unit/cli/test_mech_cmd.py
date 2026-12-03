@@ -242,12 +242,17 @@ class TestValoryOperatedLabels:
 
 @pytest.mark.parametrize("command", ["list", "info"])
 def test_help_lists_every_marketplace_chain(command: str) -> None:
-    """Test mech list and info name every marketplace chain."""
+    """Test mech list and info name every marketplace chain in --chain-config."""
     result = CliRunner().invoke(mech, [command, "--help"])
+    (option,) = [
+        param
+        for param in mech.commands[command].params
+        if "--chain-config" in param.opts
+    ]
 
     assert result.exit_code == 0
     for chain in SUPPORTED_MARKETPLACE_CHAINS:
-        assert chain in result.output
+        assert chain in option.help
 
 
 class TestMechListCommand:
