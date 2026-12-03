@@ -58,11 +58,11 @@ export MECHX_CHAIN_RPC='https://mainnet.base.org'  # Base
 - The `wait_for_receipt()` function polls HTTP RPC to get transaction receipt
 - If RPC is slow/down, it times out after 5 minutes (300 seconds)
 
-### Issue: Custom Subgraph URL (optional)
+### Issue: Custom Subgraph URL
 
-**Note:** Default subgraph URLs are provided in config. Override only if needed.
+**Note:** Default subgraph URLs are provided for Gnosis, Optimism and Robinhood; Base and Polygon need their squid variables. Arbitrum and Celo have no default: `mech list` and `mech info` there require `MECHX_SUBGRAPH_URL` (and `mech info` also `MECHX_REGISTRY_SUBGRAPH_URL`). Elsewhere it is an optional override.
 
-**Solution (Optional):**
+**Solution:**
 ```bash
 # Override default subgraph URL if needed
 export MECHX_SUBGRAPH_URL='https://your-custom-subgraph-url'
