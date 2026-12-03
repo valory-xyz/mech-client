@@ -282,15 +282,15 @@ All commands require `--chain-config` with one of these seven chain names. Arbit
 | Polygon | 137 | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ |
 | Optimism | 10 | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ |
 | Robinhood | 4663 | ✅ | ✅ | ✅ | ❌ | ❌ | ✅ (USDG) | ✅ (squid) |
-| Arbitrum | 42161 | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ | ❌ |
-| Celo | 42220 | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ | ❌ |
+| Arbitrum | 42161 | ✅ | ✅ | ✅ | ❌ | ❌ | ✅ | ❌ |
+| Celo | 42220 | ✅ | ✅ | ✅ | ❌ | ❌ | ✅ | ❌ |
 
 **Feature Definitions:**
 - **Marketplace**: Chain has `mech_marketplace_contract` deployed (non-zero address in `mechs.json`)
 - **Agent Mode**: Supports `setup` command and Safe-based agent operations (Gnosis, Base, Polygon, Optimism, Robinhood, Arbitrum, Celo)
 - **Native Payment**: Supports `deposit native` command for prepaid native token deposits (Gnosis, Base, Polygon, Optimism, Robinhood, Arbitrum, Celo)
 - **NVM Subscriptions**: Supports `subscription purchase` command for Nevermined subscription-based payments (Gnosis, Base)
-- **OLAS/USDC Token**: Payment token addresses configured in `infrastructure/config/contract_addresses.py`. On Robinhood the USDC payment type uses USDG, so `--token-type usdc` deposits USDG
+- **OLAS/USDC Token**: Payment token addresses configured in `infrastructure/config/contract_addresses.py`. On Robinhood the USDC payment type uses USDG, so `--token-type usdc` deposits USDG. Arbitrum and Celo take no OLAS yet: no OLAS mech can be created on their marketplaces
 - **Subgraph**: Default URLs are provided for Gnosis, Optimism and Robinhood. Base/Polygon require their `MECHX_MARKETPLACE_*_SQUID_URL` variables from the deployment operator. Robinhood's is the marketplace squid (SQD), marked `"subgraph_dialect": "squid"` so `mech list` sends the squid's query syntax. An override for Robinhood must also point at a squid. Override with `MECHX_SUBGRAPH_URL` if needed.
 
 **Command Requirements:**

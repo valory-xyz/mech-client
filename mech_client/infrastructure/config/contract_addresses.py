@@ -49,10 +49,10 @@ CHAIN_TO_NATIVE_BALANCE_TRACKER: Dict[int, str] = {
 # Balance tracker contracts for OLAS token payments
 CHAIN_TO_TOKEN_BALANCE_TRACKER_OLAS: Dict[int, str] = {
     100: "0x53Bd432516707a5212A70216284a99A563aAC1D1",  # Gnosis
-    42161: "0x5dfb0d37f2A28023CDBa46D2f015A90564Cf9586",  # Arbitrum
+    42161: "",  # Arbitrum (not supported)
     137: "0x1521918961bDBC9Ed4C67a7103D5999e4130E6CB",  # Polygon
     8453: "0x43fB32f25dce34EB76c78C7A42C8F40F84BCD237",  # Base
-    42220: "0xB3921F8D8215603f0Bd521341Ac45eA8f2d274c1",  # Celo
+    42220: "",  # Celo (not supported)
     10: "0x70A0D93fb0dB6EAab871AB0A3BE279DcA37a2bcf",  # Optimism
     4663: "",  # Robinhood (not supported)
 }
@@ -71,10 +71,10 @@ CHAIN_TO_TOKEN_BALANCE_TRACKER_USDC: Dict[int, str] = {
 # OLAS token addresses by chain
 CHAIN_TO_PRICE_TOKEN_OLAS: Dict[int, str] = {
     100: "0xcE11e14225575945b8E6Dc0D4F2dD4C570f79d9f",  # Gnosis
-    42161: "0x064F8B858C2A603e1b106a2039f5446D32dc81c1",  # Arbitrum
+    42161: "",  # Arbitrum (not supported)
     137: "0xFEF5d947472e72Efbb2E388c730B7428406F2F95",  # Polygon
     8453: "0x54330d28ca3357F294334BDC454a032e7f353416",  # Base
-    42220: "0xD80533CA29fF6F033a0b55732Ed792af9Fbb381E",  # Celo
+    42220: "",  # Celo (not supported)
     10: "0xFC2E6e6BCbd49ccf3A5f029c79984372DcBFE527",  # Optimism
     4663: "",  # Robinhood (not supported)
 }

@@ -74,15 +74,15 @@ All commands require `--chain-config` with one of these seven chain names.
 | Polygon | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ |
 | Optimism | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ |
 | Robinhood | ✅ | ✅ | ✅ | ❌ | ❌ | ✅ (USDG) |
-| Arbitrum | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ |
-| Celo | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ |
+| Arbitrum | ✅ | ✅ | ✅ | ❌ | ❌ | ✅ |
+| Celo | ✅ | ✅ | ✅ | ❌ | ❌ | ✅ |
 
 **Key:**
 - **Marketplace**: All supported chains have marketplace contracts deployed.
 - **Agent Mode**: Gnosis, Base, Polygon, Optimism, Robinhood, Arbitrum and Celo support on-chain agent registration via `setup`.
 - **Native Payment**: Chains supporting `deposit native` command for prepaid native token deposits.
 - **NVM Subscriptions**: Chains supporting `subscription purchase` command for Nevermined subscription-based payments (Gnosis, Base only).
-- **OLAS/USDC Payments**: Chains supporting `deposit token` command with OLAS or USDC tokens. On Robinhood the USDC payment type uses USDG, so `--token-type usdc` deposits USDG.
+- **OLAS/USDC Payments**: Chains supporting `deposit token` command with OLAS or USDC tokens. On Robinhood the USDC payment type uses USDG, so `--token-type usdc` deposits USDG. Arbitrum and Celo take no OLAS yet: no OLAS mech can be created on their marketplaces.
 
 **Important Notes:**
 - Arbitrum and Celo have no default indexer yet: `mech list` and `mech info` there need `MECHX_SUBGRAPH_URL` (and `MECHX_REGISTRY_SUBGRAPH_URL`).
