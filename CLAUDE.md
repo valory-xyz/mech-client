@@ -60,11 +60,11 @@ export MECHX_CHAIN_RPC='https://mainnet.base.org'  # Base
 
 ### Issue: Custom Subgraph URL
 
-**Note:** Default subgraph URLs are provided for Gnosis, Optimism and Robinhood; Base and Polygon need their squid variables. Arbitrum and Celo have no default: `mech list` and `mech info` there require `MECHX_SUBGRAPH_URL` (and `mech info` also `MECHX_REGISTRY_SUBGRAPH_URL`). Elsewhere it is an optional override.
+**Note:** Not every chain has a default subgraph URL: Arbitrum and Celo require `MECHX_SUBGRAPH_URL`. See the Subgraph bullet under the chain table in [docs/COMMANDS.md](./docs/COMMANDS.md).
 
 **Solution:**
 ```bash
-# Override default subgraph URL if needed
+# Required on Arbitrum and Celo; elsewhere it overrides the default
 export MECHX_SUBGRAPH_URL='https://your-custom-subgraph-url'
 
 # Default URLs (already configured):
