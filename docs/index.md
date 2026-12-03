@@ -63,9 +63,9 @@ Run `setup` for each chain you interact with, and ensure your `.env` file has th
 
 ## Supported Chains
 
-**Supported chains:** `gnosis`, `base`, `polygon`, `optimism`, `robinhood`
+**Supported chains:** `gnosis`, `base`, `polygon`, `optimism`, `robinhood`, `arbitrum`, `celo`, `ethereum`
 
-All commands require `--chain-config` with one of these five chain names.
+All commands require `--chain-config` with one of these chain names.
 
 | Chain | Marketplace | Agent Mode | Native Payment | NVM Subscriptions | OLAS Payments | USDC Payments |
 |-------|-------------|------------|----------------|-------------------|---------------|---------------|
@@ -74,16 +74,20 @@ All commands require `--chain-config` with one of these five chain names.
 | Polygon | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ |
 | Optimism | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ |
 | Robinhood | ✅ | ✅ | ✅ | ❌ | ❌ | ✅ (USDG) |
+| Arbitrum | ✅ | ✅ | ✅ | ❌ | ❌ | ✅ |
+| Celo | ✅ | ✅ | ✅ | ❌ | ❌ | ✅ |
+| Ethereum | ✅ | ✅ | ✅ | ❌ | ❌ | ✅ |
 
 **Key:**
 - **Marketplace**: All supported chains have marketplace contracts deployed.
-- **Agent Mode**: Gnosis, Base, Polygon, Optimism and Robinhood support on-chain agent registration via `setup`.
+- **Agent Mode**: Gnosis, Base, Polygon, Optimism, Robinhood, Arbitrum, Celo and Ethereum support on-chain agent registration via `setup`.
 - **Native Payment**: Chains supporting `deposit native` command for prepaid native token deposits.
 - **NVM Subscriptions**: Chains supporting `subscription purchase` command for Nevermined subscription-based payments (Gnosis, Base only).
-- **OLAS/USDC Payments**: Chains supporting `deposit token` command with OLAS or USDC tokens. On Robinhood the USDC payment type uses USDG, so `--token-type usdc` deposits USDG.
+- **OLAS/USDC Payments**: Chains supporting `deposit token` command with OLAS or USDC tokens. On Robinhood the USDC payment type uses USDG, so `--token-type usdc` deposits USDG. Arbitrum, Celo and Ethereum take no OLAS yet: no OLAS mech can be created on their marketplaces.
 
 **Important Notes:**
-- The `mech list` command works on all supported chains after configuring Base/Polygon squid variables; other chains have defaults (on Robinhood, the marketplace squid). The `MECHX_SUBGRAPH_URL` environment variable is optional and only needed to override defaults.
+- Arbitrum, Celo and Ethereum have no default indexer yet: `mech list` and `mech info` there need `MECHX_SUBGRAPH_URL` (and `MECHX_REGISTRY_SUBGRAPH_URL`).
+- The `mech list` command works on Gnosis, Optimism and Robinhood with their default indexers (on Robinhood, the marketplace squid), and on Base and Polygon once their squid variables are set. On those chains `MECHX_SUBGRAPH_URL` is optional and only overrides the default.
 - For other marketplace commands (`request`, deposits), subgraph is not required.
 
 ## 1. How to Send a request to a Mech (registered on the Mech MarketPlace)

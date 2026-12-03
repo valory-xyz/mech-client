@@ -28,17 +28,17 @@
     "registry_subgraph_dialect": "graph"
   },
   "arbitrum": {
-    "mech_marketplace_contract": "0x0000000000000000000000000000000000000000",
-    "complementary_metadata_hash_address": "0x0000000000000000000000000000000000000000",
-    "rpc_url": "https://arbitrum.llamarpc.com",
+    "mech_marketplace_contract": "0xf76953444C35F1FcE2F6CA1b167173357d3F5C17",
+    "complementary_metadata_hash_address": "0x02C26437B292D86c5F4F21bbCcE0771948274f84",
+    "rpc_url": "https://arb1.arbitrum.io/rpc",
     "ledger_config": {
-      "address": "https://arbitrum.llamarpc.com",
+      "address": "https://arb1.arbitrum.io/rpc",
       "chain_id": 42161,
       "poa_chain": false,
       "default_gas_price_strategy": "eip1559",
       "is_gas_estimation_enabled": true
     },
-    "gas_limit": 100000,
+    "gas_limit": 600000,
     "price": 3000000000000,
     "transaction_url": "https://arbiscan.io/tx/{transaction_digest}",
     "subgraph_url": "",
@@ -98,11 +98,11 @@
     "registry_subgraph_url_env": "MECHX_REGISTRY_BASE_SQUID_URL"
   },
   "celo": {
-    "mech_marketplace_contract": "0x0000000000000000000000000000000000000000",
-    "complementary_metadata_hash_address": "0x0000000000000000000000000000000000000000",
-    "rpc_url": "https://forno.celo.org",
+    "mech_marketplace_contract": "0x17d96ba4532fe91809326092fE4D5606A7B7a0d8",
+    "complementary_metadata_hash_address": "0xc096362fa6f4A4B1a9ea68b1043416f3381ce300",
+    "rpc_url": "https://celo-rpc.publicnode.com",
     "ledger_config": {
-      "address": "https://forno.celo.org",
+      "address": "https://celo-rpc.publicnode.com",
       "chain_id": 42220,
       "poa_chain": true,
       "default_gas_price_strategy": "eip1559",
@@ -153,5 +153,24 @@
     "registry_subgraph_url": "https://subgraph.autonolas.tech/squid/service-registry-robinhood/graphql",
     "subgraph_dialect": "squid",
     "registry_subgraph_dialect": "squid"
+  },
+  "ethereum": {
+    "mech_marketplace_contract": "0x3d6494CE09a9f40c0B5a92BdBD7c7A9b0e3912b1",
+    "complementary_metadata_hash_address": "0x0561cE39A1ab785B02DE0D9903125702559993A1",
+    "rpc_url": "https://ethereum-rpc.publicnode.com",
+    "ledger_config": {
+      "address": "https://ethereum-rpc.publicnode.com",
+      "chain_id": 1,
+      "poa_chain": false,
+      "default_gas_price_strategy": "eip1559",
+      "is_gas_estimation_enabled": true
+    },
+    "gas_limit": 600000,
+    "price": 3000000000000,
+    "transaction_url": "https://etherscan.io/tx/{transaction_digest}",
+    "subgraph_url": "",
+    "registry_subgraph_url": "",
+    "subgraph_dialect": "graph",
+    "registry_subgraph_dialect": "graph"
   }
 }

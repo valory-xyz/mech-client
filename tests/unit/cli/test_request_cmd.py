@@ -28,6 +28,7 @@ from mech_client.infrastructure.config import IPFS_URL_TEMPLATE
 from click.testing import CliRunner, Result
 
 from mech_client.cli.commands.request_cmd import request
+from mech_client.utils.constants import SUPPORTED_MARKETPLACE_CHAINS
 from mech_client.domain.delivery import (
     FAULT_CLIENT,
     FAULT_MECH,
@@ -845,7 +846,7 @@ class TestRequestCommand:
         mock_marketplace_service: MagicMock,
     ) -> None:
         """Test request works for all supported chains."""
-        chains = ["gnosis", "base", "polygon", "optimism", "robinhood"]
+        chains = SUPPORTED_MARKETPLACE_CHAINS
 
         runner = CliRunner()
         for chain in chains:

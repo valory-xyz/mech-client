@@ -122,14 +122,37 @@ def _wrapper_key(data: Dict[str, JSONValue]) -> Optional[str]:
     return next((key for key in WRAPPER_KEYS if key in data), None)
 
 
-def _delivery_completion(data: Dict[str, JSONValue]) -> Optional[str]:
-    """Read the completion out of a delivery object, decoding nothing.
+def _unwrap(data: JSONValue) -> JSONValue:
+    """Follow ``response``/``result`` through nested objects to the message.
 
-    :param data: The delivery: a ``response``/``result`` wrapper, or a message
+    The delivery itself is always unwrapped first: a top-level completion
+    beside a wrapper is not the message. An inner object holding a completion
+    of its own is the message. A wrapped string is decoded once, to a message
+    only, as :func:`_decode` does.
+
+    :param data: The delivery object
+    :return: The message holding the completion
+    """
+    while isinstance(data, dict):
+        key = _wrapper_key(data)
+        if key is None:
+            return data
+        inner = data[key]
+        if not isinstance(inner, dict):
+            return _decode(inner, _completion)
+        if _completion(inner) is not None:
+            return inner
+        data = inner
+    return data
+
+
+def _delivery_completion(data: Dict[str, JSONValue]) -> Optional[str]:
+    """Read the completion out of a delivery object.
+
+    :param data: The delivery: ``response``/``result`` wrappers, or a message
     :return: The completion, or None when the delivery holds none
     """
-    key = _wrapper_key(data)
-    return _completion(data if key is None else data[key])
+    return _completion(_unwrap(data))
 
 
 def _decode(
@@ -155,12 +178,7 @@ def _message(data: JSONValue) -> JSONValue:
     :param data: The delivered content
     :return: The message holding the completion
     """
-    data = _decode(data, _delivery_completion)
-    if isinstance(data, dict):
-        key = _wrapper_key(data)
-        if key is not None:
-            return _decode(data[key], _completion)
-    return data
+    return _unwrap(_decode(data, _delivery_completion))
 
 
 def _tool_call_block(call: JSONValue) -> str:

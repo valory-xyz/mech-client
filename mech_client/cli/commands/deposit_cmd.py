@@ -27,6 +27,7 @@ from mech_client.cli.common import common_wallet_options, setup_wallet_command
 from mech_client.cli.validators import validate_amount, validate_chain_config
 from mech_client.infrastructure.config import get_mech_config
 from mech_client.services.deposit_service import DepositService
+from mech_client.utils.constants import SUPPORTED_MARKETPLACE_CHAINS
 from mech_client.utils.errors.handlers import handle_cli_errors
 from web3.constants import ADDRESS_ZERO
 
@@ -64,7 +65,7 @@ def deposit_native(
 
     :param ctx: Click context (carries client_mode flag from the parent group).
     :param amount_to_deposit: Amount to deposit in wei (smallest unit).
-    :param chain_config: Chain configuration name (gnosis, base, polygon, optimism, robinhood).
+    :param chain_config: Chain configuration name.
     :param key: Optional path to a private-key file (required in client mode).
     """
     # Validate chain config
@@ -80,7 +81,7 @@ def deposit_native(
             f"Chain {validated_chain!r} does not support marketplace "
             f"deposits.\n\n"
             f"Marketplace contract is not deployed on this chain.\n\n"
-            f"Supported chains: gnosis, base, polygon, optimism, robinhood"
+            f"Supported chains: {', '.join(SUPPORTED_MARKETPLACE_CHAINS)}"
         )
 
     # Setup wallet command (agent mode detection, key loading, etc.)
@@ -136,7 +137,7 @@ def deposit_token(
 
     :param ctx: Click context (carries client_mode flag from the parent group).
     :param amount_to_deposit: Amount to deposit in the token's smallest unit.
-    :param chain_config: Chain configuration name (gnosis, base, polygon, optimism, robinhood).
+    :param chain_config: Chain configuration name.
     :param token_type: Token to deposit (``olas`` or ``usdc``).
     :param key: Optional path to a private-key file (required in client mode).
     """
@@ -153,7 +154,7 @@ def deposit_token(
             f"Chain {validated_chain!r} does not support marketplace "
             f"deposits.\n\n"
             f"Marketplace contract is not deployed on this chain.\n\n"
-            f"Supported chains: gnosis, base, polygon, optimism, robinhood"
+            f"Supported chains: {', '.join(SUPPORTED_MARKETPLACE_CHAINS)}"
         )
 
     # Setup wallet command (agent mode detection, key loading, etc.)

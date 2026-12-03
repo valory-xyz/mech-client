@@ -131,8 +131,8 @@ def test_every_payment_type_has_a_tracker_table() -> None:
 @pytest.mark.parametrize(
     ("payment_type", "chain_id", "match"),
     [
-        (PaymentType.NATIVE, 1, "Native balance tracker not available for chain 1"),
-        (PaymentType.NATIVE_NVM, 1, "NVM native balance tracker not available"),
+        (PaymentType.NATIVE, 999, "Native balance tracker not available for chain 999"),
+        (PaymentType.NATIVE_NVM, 999, "NVM native balance tracker not available"),
         (PaymentType.TOKEN_NVM_USDC, 100, "NVM USDC balance tracker not available"),
     ],
 )

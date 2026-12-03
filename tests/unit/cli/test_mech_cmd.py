@@ -39,6 +39,7 @@ from mech_client.infrastructure.config import get_mech_config
 from mech_client.infrastructure.subgraph.queries import MechRecord
 from mech_client.utils.errors import SubgraphError
 from mech_client.utils.errors.exceptions import ManifestError
+from mech_client.utils.constants import SUPPORTED_MARKETPLACE_CHAINS
 
 TERMS_URL = "https://www.valory.xyz/terms/mechs"
 
@@ -237,6 +238,21 @@ class TestValoryOperatedLabels:
         ) as check:
             _valory_operated_labels(["0xaaa"], 137)
         check.assert_called_once_with("0xaaa", 137)
+
+
+@pytest.mark.parametrize("command", ["list", "info"])
+def test_help_lists_every_marketplace_chain(command: str) -> None:
+    """Test mech list and info name every marketplace chain in --chain-config."""
+    result = CliRunner().invoke(mech, [command, "--help"])
+    (option,) = [
+        param
+        for param in mech.commands[command].params
+        if "--chain-config" in param.opts
+    ]
+
+    assert result.exit_code == 0
+    for chain in SUPPORTED_MARKETPLACE_CHAINS:
+        assert chain in option.help
 
 
 class TestMechListCommand:

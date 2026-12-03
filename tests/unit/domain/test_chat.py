@@ -251,3 +251,78 @@ def test_a_decoder_overflow_is_no_crash(monkeypatch: pytest.MonkeyPatch) -> None
     report = chat_report({"result": "[[[]]]"})
     assert report is not None
     assert report["completion"] == "[[[]]]"  # undecodable text is the completion
+
+
+CHAT_MECH_ANSWER = json.dumps(
+    {
+        "reply": "Your Agent Wallet on Polygon holds 20.80 POL and 1.67 USDC.",
+        "action": None,
+    }
+)
+# The chat mech's delivery as Connect's QA received it (mech
+# 0x364b8238C7d9a05e0F68F87cfF364b6aBD926fEc on Polygon; reported on
+# valory-xyz/mech-client#287, review 6171466696). The siblings of ``result``
+# are the mech agent's delivery body (valory-xyz/mech,
+# packages/valory/skills/task_execution/behaviours.py: schema_version,
+# requestId, result, prompt, tool, cost_dict, metadata, is_offchain), so the
+# parser is held to the keys a real body carries, not only to ``result``.
+CHAT_MECH_DELIVERY = {"response": {"result": CHAT_MECH_ANSWER}}
+CHAT_MECH_BODY = {
+    "schema_version": "1",
+    "requestId": 123,
+    "result": CHAT_MECH_ANSWER,
+    "prompt": json.dumps([{"role": "user", "content": "What's in my wallet?"}]),
+    "tool": "chat",
+    "cost_dict": {},
+    "metadata": {"tool_hash": "bafy", "execution_latency_ms": 900},
+    "is_offchain": True,
+}
+
+
+@pytest.mark.parametrize(
+    "delivery", [CHAT_MECH_DELIVERY, json.dumps(CHAT_MECH_DELIVERY)]
+)
+def test_the_chat_mechs_nested_result_is_the_completion(delivery: Any) -> None:
+    """The chat mech's answer under response.result, as an object or one string."""
+    assert chat_report(delivery) == {"completion": CHAT_MECH_ANSWER, "usage": {}}
+
+
+@pytest.mark.parametrize(
+    "delivery",
+    [
+        {"response": CHAT_MECH_BODY},
+        json.dumps({"response": CHAT_MECH_BODY}),
+        CHAT_MECH_BODY,
+    ],
+    ids=["wrapped", "wrapped-string", "body"],
+)
+def test_the_mech_agents_full_delivery_body_yields_the_answer(delivery: Any) -> None:
+    """The body's other keys (prompt, tool, metadata) never pass for the answer."""
+    assert chat_report(delivery) == {"completion": CHAT_MECH_ANSWER, "usage": {}}
+
+
+def test_a_top_level_completion_beside_a_wrapper_is_not_the_message() -> None:
+    """The delivery itself is always unwrapped first; only an inner object can stop it."""
+    assert chat_report({"content": "a", "result": {"x": 1}}) is None
+    assert chat_report({"response": {"content": "a", "result": {"x": 1}}}) == {
+        "completion": "a",
+        "usage": {},
+    }
+
+
+def test_nested_wrappers_reach_the_message_and_its_usage() -> None:
+    """Objects nested under response/result are followed to the message."""
+    delivery = {
+        "response": {
+            "result": {"content": "c", "usage": {"prompt_tokens": 3}},
+        }
+    }
+    assert chat_report(delivery) == {"completion": "c", "usage": {"prompt_tokens": 3}}
+
+
+def test_an_inner_object_with_its_own_completion_is_the_message() -> None:
+    """A wrapper object that holds a completion is not unwrapped further."""
+    delivery = {"response": {"content": "a", "result": {"content": "b"}}}
+    report = chat_report(delivery)
+    assert report is not None
+    assert report["completion"] == "a"

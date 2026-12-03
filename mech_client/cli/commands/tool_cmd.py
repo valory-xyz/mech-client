@@ -24,6 +24,7 @@ from typing import List, Tuple
 import click
 from mech_client.cli.validators import validate_chain_config, validate_tool_id
 from mech_client.services.tool_service import ToolService
+from mech_client.utils.constants import CHAIN_CONFIG_HELP
 from mech_client.utils.errors.handlers import handle_cli_errors
 from mech_client.utils.validators import validate_service_id
 from tabulate import tabulate  # type: ignore
@@ -44,7 +45,7 @@ def tool() -> None:
 @click.option(
     "--chain-config",
     required=True,
-    help="Chain configuration name (gnosis, base, polygon, optimism, robinhood).",
+    help=CHAIN_CONFIG_HELP,
 )
 @handle_cli_errors
 def tool_list(agent_id: int, chain_config: str) -> None:
@@ -57,7 +58,7 @@ def tool_list(agent_id: int, chain_config: str) -> None:
     Example: mechx tool list 1 --chain-config gnosis
 
     :param agent_id: Mech service ID on the Olas service registry.
-    :param chain_config: Chain configuration name (gnosis, base, polygon, optimism, robinhood).
+    :param chain_config: Chain configuration name.
     """
     # Validate chain config
     validated_chain = validate_chain_config(chain_config)
@@ -83,7 +84,7 @@ def tool_list(agent_id: int, chain_config: str) -> None:
 @click.option(
     "--chain-config",
     required=True,
-    help="Chain configuration name (gnosis, base, polygon, optimism, robinhood).",
+    help=CHAIN_CONFIG_HELP,
 )
 @handle_cli_errors
 def tool_describe(tool_id: str, chain_config: str) -> None:
@@ -96,7 +97,7 @@ def tool_describe(tool_id: str, chain_config: str) -> None:
     Example: mechx tool describe 1-openai-gpt-4 --chain-config gnosis
 
     :param tool_id: Tool ID in ``service_id-tool_name`` form.
-    :param chain_config: Chain configuration name (gnosis, base, polygon, optimism, robinhood).
+    :param chain_config: Chain configuration name.
     """
     # Validate inputs
     validated_chain = validate_chain_config(chain_config)
@@ -113,7 +114,7 @@ def tool_describe(tool_id: str, chain_config: str) -> None:
 @click.option(
     "--chain-config",
     required=True,
-    help="Chain configuration name (gnosis, base, polygon, optimism, robinhood).",
+    help=CHAIN_CONFIG_HELP,
 )
 @handle_cli_errors
 def tool_schema(tool_id: str, chain_config: str) -> None:
@@ -126,7 +127,7 @@ def tool_schema(tool_id: str, chain_config: str) -> None:
     Example: mechx tool schema 1-openai-gpt-4 --chain-config gnosis
 
     :param tool_id: Tool ID in ``service_id-tool_name`` form.
-    :param chain_config: Chain configuration name (gnosis, base, polygon, optimism, robinhood).
+    :param chain_config: Chain configuration name.
     """
     # Validate inputs
     validated_chain = validate_chain_config(chain_config)

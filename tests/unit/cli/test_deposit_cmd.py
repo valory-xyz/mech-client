@@ -25,6 +25,7 @@ from click.testing import CliRunner
 from web3.constants import ADDRESS_ZERO
 
 from mech_client.cli.commands.deposit_cmd import deposit
+from mech_client.utils.constants import SUPPORTED_MARKETPLACE_CHAINS
 
 
 class TestDepositNativeCommand:
@@ -88,7 +89,7 @@ class TestDepositNativeCommand:
         mock_deposit_service: MagicMock,
     ) -> None:
         """Test deposit native works for all supported chains."""
-        chains = ["gnosis", "base", "polygon", "optimism", "robinhood"]
+        chains = SUPPORTED_MARKETPLACE_CHAINS
 
         runner = CliRunner()
         for chain in chains:
@@ -119,9 +120,13 @@ class TestDepositNativeCommand:
                 assert result.exit_code == 0, f"Failed for chain {chain}"
                 assert "Depositing" in result.output
 
+    @patch(
+        "mech_client.cli.commands.deposit_cmd.validate_chain_config",
+        side_effect=lambda chain: chain,
+    )
     @patch("mech_client.cli.commands.deposit_cmd.get_mech_config")
     def test_deposit_native_unsupported_chain(
-        self, mock_get_config: MagicMock
+        self, mock_get_config: MagicMock, _mock_validate: MagicMock
     ) -> None:
         """Test deposit native fails for chain without marketplace."""
         # Mock config with ADDRESS_ZERO (no marketplace)
@@ -137,12 +142,16 @@ class TestDepositNativeCommand:
 
             result = runner.invoke(
                 deposit,
-                ["native", "1000000", "--chain-config", "arbitrum", "--key", "key.txt"],
+                ["native", "1000000", "--chain-config", "no_marketplace", "--key", "key.txt"],
             )
 
         # Should fail with marketplace not supported error
         assert result.exit_code == 1
         assert "does not support marketplace deposits" in result.output
+        assert (
+            "Supported chains: gnosis, base, polygon, optimism, robinhood, arbitrum, celo, ethereum"
+            in result.output
+        )
 
     def test_deposit_native_invalid_chain(self) -> None:
         """Test deposit native with invalid chain config."""
@@ -518,9 +527,13 @@ class TestDepositTokenCommand:
         assert result.exit_code != 0
         assert "Invalid value" in result.output or "Choice" in result.output
 
+    @patch(
+        "mech_client.cli.commands.deposit_cmd.validate_chain_config",
+        side_effect=lambda chain: chain,
+    )
     @patch("mech_client.cli.commands.deposit_cmd.get_mech_config")
     def test_deposit_token_unsupported_chain(
-        self, mock_get_config: MagicMock
+        self, mock_get_config: MagicMock, _mock_validate: MagicMock
     ) -> None:
         """Test deposit token fails for chain without marketplace."""
         # Mock config with ADDRESS_ZERO
@@ -540,7 +553,7 @@ class TestDepositTokenCommand:
                     "token",
                     "1000000",
                     "--chain-config",
-                    "arbitrum",
+                    "no_marketplace",
                     "--token-type",
                     "olas",
                     "--key",
@@ -550,6 +563,10 @@ class TestDepositTokenCommand:
 
         assert result.exit_code == 1
         assert "does not support marketplace deposits" in result.output
+        assert (
+            "Supported chains: gnosis, base, polygon, optimism, robinhood, arbitrum, celo, ethereum"
+            in result.output
+        )
 
     def test_deposit_token_invalid_amount(self) -> None:
         """Test deposit token with invalid amount."""

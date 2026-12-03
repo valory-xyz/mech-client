@@ -44,6 +44,9 @@ CHAIN_ID_BASE = 8453
 CHAIN_ID_POLYGON = 137
 CHAIN_ID_OPTIMISM = 10
 CHAIN_ID_ROBINHOOD = 4663
+CHAIN_ID_ARBITRUM = 42161
+CHAIN_ID_CELO = 42220
+CHAIN_ID_ETHEREUM = 1
 
 # Mapping from chain ID to chain name
 CHAIN_ID_TO_NAME = {
@@ -52,4 +55,7 @@ CHAIN_ID_TO_NAME = {
     CHAIN_ID_POLYGON: "polygon",
     CHAIN_ID_OPTIMISM: "optimism",
     CHAIN_ID_ROBINHOOD: "robinhood",
+    CHAIN_ID_ARBITRUM: "arbitrum",
+    CHAIN_ID_CELO: "celo",
+    CHAIN_ID_ETHEREUM: "ethereum",
 }

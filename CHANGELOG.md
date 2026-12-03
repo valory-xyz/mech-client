@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### ✨ Added
+
+- **Arbitrum (42161), Celo (42220) and Ethereum (1)**: marketplace requests (on-chain and off-chain), native and USDC deposits, `tool` commands, and agent mode (`setup`). `mechs.json` now carries the three chains' marketplace and complementary metadata contracts, and `contract_addresses.py` their native and USDC balance trackers and the USDC token. OLAS deposits are off on all three, as on Robinhood: no OLAS mech can be created on their marketplaces yet. None of them has a default indexer yet: `mech list` and `mech info` there need `MECHX_SUBGRAPH_URL` (and `MECHX_REGISTRY_SUBGRAPH_URL`). ([#286](https://github.com/valory-xyz/mech-client/issues/286))
+
+### 🔧 Changed
+
+- `olas-operate-middleware` floor raised to 0.15.60 (was 0.15.54), the first release whose quickstart tables know Arbitrum (`arbitrum_one`), Celo and Ethereum, so `mechx setup` works on them (valory-xyz/olas-operate-middleware#514).
+
+### 🐛 Fixed
+
+- `chat_report` reads a completion nested under `response`/`result` objects, as the chat mech delivers it (`{"response": {"result": "<answer>"}}`), also when the whole delivery is one JSON string. It returned `None` for it before.
+
 ## [0.27.0] - 2026-11-25
 
 ### ✨ Added

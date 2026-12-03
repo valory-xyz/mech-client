@@ -58,13 +58,13 @@ export MECHX_CHAIN_RPC='https://mainnet.base.org'  # Base
 - The `wait_for_receipt()` function polls HTTP RPC to get transaction receipt
 - If RPC is slow/down, it times out after 5 minutes (300 seconds)
 
-### Issue: Custom Subgraph URL (optional)
+### Issue: Custom Subgraph URL
 
-**Note:** Default subgraph URLs are provided in config. Override only if needed.
+**Note:** Only Gnosis, Optimism and Robinhood have default subgraph URLs: Base and Polygon need their squid variables, and Arbitrum, Celo and Ethereum require `MECHX_SUBGRAPH_URL`. See the Subgraph bullet under the chain table in [docs/COMMANDS.md](./docs/COMMANDS.md).
 
-**Solution (Optional):**
+**Solution:**
 ```bash
-# Override default subgraph URL if needed
+# Required on Arbitrum, Celo and Ethereum; on any chain it replaces the endpoint (on Base/Polygon, the squid variable too)
 export MECHX_SUBGRAPH_URL='https://your-custom-subgraph-url'
 
 # Default URLs (already configured):
@@ -265,13 +265,14 @@ def setup(self):
 
 ```python
 master_safe = "N/A"
+operate_chain = operate_chain_name(self.chain_config)
 for chain_type, safe_address in master_wallet.safes.items():
-    if hasattr(chain_type, "value") and chain_type.value == self.chain_config:
+    if hasattr(chain_type, "value") and chain_type.value == operate_chain:
         master_safe = str(safe_address)
         break
 ```
 
-**Service Token ID:** Access via `service.chain_configs[chain_config].chain_data.token`. Token is `-1` if not deployed yet.
+**Service Token ID:** Read `chain_entry.chain_data.token` from what `find_operate_service(operate, chain_config)` returns. The result and its `chain_entry` can each be `None`, so check both first. Token is `-1` if not deployed yet. Never index `service.chain_configs`, or compare a `ChainType` value, with the mech-client chain name: operate names some chains differently (Arbitrum is `arbitrum_one`).
 
 ### 7. Type Hints
 
@@ -415,9 +416,9 @@ Version bump checklist:
 ## Important Notes
 
 - **Python version**: >=3.10, <3.15 (CI tests 3.10 through 3.14)
-- **Supported chains**: gnosis, base, polygon, optimism, robinhood (Arbitrum and Celo not functional)
+- **Supported chains**: gnosis, base, polygon, optimism, robinhood, arbitrum, celo, ethereum (Arbitrum, Celo and Ethereum with no default indexer)
 - **Main dependencies**: `olas-operate-middleware`, `safe-eth-py`, `gql`, `click`
-- **Agent mode**: Supports gnosis, base, polygon, optimism, robinhood
+- **Agent mode**: Supports gnosis, base, polygon, optimism, robinhood, arbitrum, celo, ethereum
 - **Always use custom RPC providers** for reliability (public RPCs may be rate-limited)
 - **Transaction timeout**: 5 minutes (300 seconds) for `wait_for_receipt()`
 

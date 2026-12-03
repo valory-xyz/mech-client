@@ -19,6 +19,17 @@
 
 """Shared application-level constants."""
 
+from typing import Iterable
+
+from mech_client.infrastructure.config.constants import (
+    CHAIN_ID_BASE,
+    CHAIN_ID_GNOSIS,
+    CHAIN_ID_OPTIMISM,
+    CHAIN_ID_POLYGON,
+    CHAIN_ID_ROBINHOOD,
+    CHAIN_ID_TO_NAME,
+)
+
 # CLI and user-facing constants
 OPERATE_FOLDER_NAME = ".operate_mech_client"
 SETUP_MODE_COMMAND = "setup"
@@ -50,7 +61,23 @@ SUPPORTED_MARKETPLACE_CHAINS = [
     "polygon",
     "optimism",
     "robinhood",
+    "arbitrum",
+    "celo",
+    "ethereum",
 ]
+
+
+def chain_config_help(chains: Iterable[str]) -> str:
+    """
+    Return the --chain-config help naming the chains a command accepts.
+
+    :param chains: The chain configuration names
+    :return: The help text
+    """
+    return f"Chain configuration name ({', '.join(chains)})."
+
+
+CHAIN_CONFIG_HELP = chain_config_help(SUPPORTED_MARKETPLACE_CHAINS)
 
 # Chains supporting NVM subscriptions
 NVM_SUPPORTED_CHAINS = [
@@ -71,28 +98,12 @@ TEMPLATE_POLYGON = "mech_client_polygon.json"
 TEMPLATE_OPTIMISM = "mech_client_optimism.json"
 
 
-# Chain-specific constants
-GNOSIS_CHAIN_ID = 100
-BASE_CHAIN_ID = 8453
-POLYGON_CHAIN_ID = 137
-OPTIMISM_CHAIN_ID = 10
-ROBINHOOD_CHAIN_ID = 4663
-
-CHAIN_ID_TO_NAME = {
-    GNOSIS_CHAIN_ID: "gnosis",
-    BASE_CHAIN_ID: "base",
-    POLYGON_CHAIN_ID: "polygon",
-    OPTIMISM_CHAIN_ID: "optimism",
-    ROBINHOOD_CHAIN_ID: "robinhood",
-}
-
-CHAIN_NAME_TO_ID = {
-    "gnosis": GNOSIS_CHAIN_ID,
-    "base": BASE_CHAIN_ID,
-    "polygon": POLYGON_CHAIN_ID,
-    "optimism": OPTIMISM_CHAIN_ID,
-    "robinhood": ROBINHOOD_CHAIN_ID,
-}
+CHAIN_NAME_TO_ID = {name: chain_id for chain_id, name in CHAIN_ID_TO_NAME.items()}
+GNOSIS_CHAIN_ID = CHAIN_ID_GNOSIS
+BASE_CHAIN_ID = CHAIN_ID_BASE
+POLYGON_CHAIN_ID = CHAIN_ID_POLYGON
+OPTIMISM_CHAIN_ID = CHAIN_ID_OPTIMISM
+ROBINHOOD_CHAIN_ID = CHAIN_ID_ROBINHOOD
 
 # Safe multisig constants
 SAFE_VERSION = "1.3.0"

@@ -130,7 +130,7 @@ def query_mm_mechs_info(chain_config: str) -> List:
     Queries the subgraph for mech information, filtering by mechs with
     total deliveries > 0 and enriching with mech type from factory address.
 
-    :param chain_config: Chain configuration name (gnosis, base, polygon, optimism, robinhood)
+    :param chain_config: Chain configuration name
     :return: List of mech data dicts, empty if the chain has no delivering mechs
     :raises SubgraphError: If the chain has no subgraph URL, or the response is malformed
     """

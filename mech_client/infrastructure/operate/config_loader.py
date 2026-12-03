@@ -21,6 +21,7 @@
 
 from typing import Any, Optional
 
+from mech_client.infrastructure.operate.chains import find_operate_service
 from mech_client.infrastructure.operate.manager import OperateManager
 
 
@@ -31,7 +32,7 @@ def load_rpc_from_operate(chain_config: str) -> Optional[str]:
     This allows commands to reuse the RPC configuration without requiring
     MECHX_CHAIN_RPC to be set as an environment variable.
 
-    :param chain_config: Chain name (gnosis, base, polygon, optimism)
+    :param chain_config: Chain name
     :return: RPC URL from operate config, or None if not found
     """
     try:
@@ -41,13 +42,11 @@ def load_rpc_from_operate(chain_config: str) -> Optional[str]:
         if not manager.is_initialized():
             return None
 
-        # Find and load service for this chain
-        service_obj = _find_service_for_chain(manager.operate, chain_config)
-        if not service_obj:
+        found = find_operate_service(manager.operate, chain_config)
+        if not found:
             return None
 
-        # Extract RPC from service configuration
-        return _extract_rpc_from_service(service_obj, chain_config)
+        return _extract_rpc_from_chain_entry(found.chain_entry)
 
     except Exception:  # pylint: disable=broad-except
         # If there's any error reading from operate config, return None
@@ -55,36 +54,19 @@ def load_rpc_from_operate(chain_config: str) -> Optional[str]:
         return None
 
 
-def _find_service_for_chain(operate: Any, chain_config: str) -> Optional[Any]:
-    """Find service object for the specified chain.
+def _extract_rpc_from_chain_entry(chain_entry: Optional[Any]) -> Optional[str]:
+    """Extract RPC URL from a service's configuration on one chain.
 
-    :param operate: OperateApp instance
-    :param chain_config: Chain configuration name
-    :return: Service object or None
-    """
-    service_manager = operate.service_manager()
-    for service in service_manager.json:
-        if service["home_chain"] == chain_config:
-            service_config_id = service["service_config_id"]
-            return service_manager.load(service_config_id)
-    return None
-
-
-def _extract_rpc_from_service(service_obj: Any, chain_config: str) -> Optional[str]:
-    """Extract RPC URL from service configuration.
-
-    :param service_obj: Service object
-    :param chain_config: Chain configuration name
+    :param chain_entry: The service's ``chain_configs`` entry, or None
     :return: RPC URL or None
     """
-    if chain_config not in service_obj.chain_configs:
+    if chain_entry is None:
         return None
 
-    chain_data = service_obj.chain_configs[chain_config]
-    if not hasattr(chain_data, "ledger_config") or not chain_data.ledger_config:
+    if not hasattr(chain_entry, "ledger_config") or not chain_entry.ledger_config:
         return None
 
-    ledger_config = chain_data.ledger_config
+    ledger_config = chain_entry.ledger_config
     if hasattr(ledger_config, "rpc") and ledger_config.rpc:
         return ledger_config.rpc
 

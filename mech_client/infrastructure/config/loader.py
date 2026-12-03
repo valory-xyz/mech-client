@@ -44,7 +44,7 @@ def get_mech_config(
     ``json.JSONDecodeError`` if it is malformed, and ``KeyError`` if the
     requested chain is absent.
 
-    :param chain_config: Chain name (gnosis, base, polygon, optimism, robinhood).
+    :param chain_config: Chain name.
                         If None, uses first chain in config.
     :param agent_mode: Whether running in agent mode (uses stored operate config)
     :param rpc_url: RPC endpoint to use instead of MECHX_CHAIN_RPC, the operate
@@ -91,7 +91,7 @@ def get_chain_id(chain_config: str) -> int:
 
     Reads the file only: no environment override, RPC or operate lookup.
 
-    :param chain_config: Chain name (gnosis, base, polygon, optimism, robinhood)
+    :param chain_config: Chain name.
     :return: The chain id
     :raises ValueError: If the chain is not in ``mechs.json``
     """

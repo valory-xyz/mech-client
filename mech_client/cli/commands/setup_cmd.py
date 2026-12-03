@@ -25,6 +25,7 @@ import click
 from click import ClickException
 from mech_client.cli.validators import validate_chain_config
 from mech_client.services.setup_service import SetupService
+from mech_client.utils.constants import chain_config_help
 from mech_client.utils.errors.handlers import handle_cli_errors
 
 CURR_DIR = Path(__file__).resolve().parent.parent.parent
@@ -34,6 +35,9 @@ CHAIN_TO_TEMPLATE = {
     "polygon": CURR_DIR / "templates" / "mech_client_polygon.json",
     "optimism": CURR_DIR / "templates" / "mech_client_optimism.json",
     "robinhood": CURR_DIR / "templates" / "mech_client_robinhood.json",
+    "arbitrum": CURR_DIR / "templates" / "mech_client_arbitrum.json",
+    "celo": CURR_DIR / "templates" / "mech_client_celo.json",
+    "ethereum": CURR_DIR / "templates" / "mech_client_ethereum.json",
 }
 
 
@@ -42,7 +46,7 @@ CHAIN_TO_TEMPLATE = {
     "--chain-config",
     type=str,
     required=True,
-    help="Chain configuration name (gnosis, base, polygon, optimism, robinhood).",
+    help=chain_config_help(CHAIN_TO_TEMPLATE),
 )
 @handle_cli_errors
 def setup(chain_config: str) -> None:
@@ -54,7 +58,7 @@ def setup(chain_config: str) -> None:
 
     Example: mechx setup --chain-config gnosis
 
-    :param chain_config: Chain configuration name (gnosis, base, polygon, optimism, robinhood).
+    :param chain_config: Chain configuration name.
     """
     # Validate chain config
     validated_chain = validate_chain_config(chain_config)
