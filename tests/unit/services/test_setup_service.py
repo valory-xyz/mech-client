@@ -445,29 +445,33 @@ class TestArbitrumOperateName:
         self,
         mock_operate_manager: MagicMock,
         mock_run_service: MagicMock,
-        monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         """Test setup exports ARBITRUM_ONE_LEDGER_RPC, the variable run_service reads."""
-        monkeypatch.delenv("ARBITRUM_ONE_LEDGER_RPC", raising=False)
         service = SetupService("arbitrum", Path("/path/to/template.json"))
 
-        with patch.object(service, "_get_rpc_url", return_value="https://rpc.test"):
+        # setup() writes into os.environ; restore it afterwards.
+        with patch.dict(os.environ), patch.object(
+            service, "_get_rpc_url", return_value="https://rpc.test"
+        ):
+            os.environ.pop("ARBITRUM_ONE_LEDGER_RPC", None)
             service.setup()
 
-        assert os.environ["ARBITRUM_ONE_LEDGER_RPC"] == "https://rpc.test"
+            assert os.environ["ARBITRUM_ONE_LEDGER_RPC"] == "https://rpc.test"
         mock_run_service.assert_called_once()
 
     @patch("mech_client.services.setup_service.SetupService._print_wallet_box")
     @patch("mech_client.services.setup_service.OperateManager")
     def test_display_wallets_finds_the_arbitrum_one_service(
-        self, mock_operate_manager: MagicMock, _mock_print: MagicMock
+        self, mock_operate_manager: MagicMock, mock_print: MagicMock
     ) -> None:
         """Test display_wallets matches the Safe and service stored as arbitrum_one."""
         chain_type = MagicMock(value="arbitrum_one")
         wallet = MagicMock(address="0xMaster", safes={chain_type: "0xMasterSafe"})
         service = MagicMock(agent_addresses=["0xAgent"])
         service.chain_configs = {
-            "arbitrum_one": MagicMock(chain_data=MagicMock(multisig="0xAgentSafe"))
+            "arbitrum_one": MagicMock(
+                chain_data=MagicMock(multisig="0xAgentSafe", token=42)
+            )
         }
         service_manager = MagicMock()
         service_manager.json = [
@@ -483,3 +487,4 @@ class TestArbitrumOperateName:
         assert result is not None
         assert result["master_safe"] == "0xMasterSafe"
         assert result["agent_safe"] == "0xAgentSafe"
+        mock_print.assert_called_once_with(result, 42)
