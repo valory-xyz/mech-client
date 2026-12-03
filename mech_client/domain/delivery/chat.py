@@ -125,10 +125,10 @@ def _wrapper_key(data: Dict[str, JSONValue]) -> Optional[str]:
 def _unwrap(data: JSONValue) -> JSONValue:
     """Follow ``response``/``result`` through nested objects to the message.
 
-    The delivery itself is always unwrapped first, as before nested wrappers
-    were read: a top-level completion beside a wrapper is not the message. An
-    inner object holding a completion of its own is the message. A wrapped
-    string is decoded once, to a message only, as :func:`_decode` does.
+    The delivery itself is always unwrapped first: a top-level completion
+    beside a wrapper is not the message. An inner object holding a completion
+    of its own is the message. A wrapped string is decoded once, to a message
+    only, as :func:`_decode` does.
 
     :param data: The delivery object
     :return: The message holding the completion

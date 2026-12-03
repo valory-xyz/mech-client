@@ -275,7 +275,7 @@ NOTES:
 
 **Supported chains:** `gnosis`, `base`, `polygon`, `optimism`, `robinhood`, `arbitrum`, `celo`, `ethereum`
 
-All commands require `--chain-config` with one of these eight chain names. Arbitrum, Celo and Ethereum have no default indexer yet.
+All commands require `--chain-config` with one of these chain names. Arbitrum, Celo and Ethereum have no default indexer yet.
 
 | Chain | Chain ID | Marketplace | Agent Mode | Native Payment | NVM Subscriptions | OLAS Token | USDC Token | Subgraph |
 |-------|----------|-------------|------------|----------------|-------------------|------------|------------|----------|

@@ -791,7 +791,7 @@ class TestTokenPaymentStrategyMethods:
     def test_get_payment_token_address_olas_raises_for_new_chains(
         self, mock_ledger_api: MagicMock, chain_id: int
     ) -> None:
-        """Test OLAS deposits fail early on Arbitrum, Celo and Ethereum (no OLAS mech yet)."""
+        """Test OLAS deposits fail early on chains with no OLAS mech."""
         strategy = TokenPaymentStrategy(
             ledger_api=mock_ledger_api,
             payment_type=PaymentType.OLAS_TOKEN,
@@ -813,7 +813,7 @@ class TestTokenPaymentStrategyMethods:
     def test_get_balance_tracker_address_olas_raises_for_new_chains(
         self, mock_ledger_api: MagicMock, chain_id: int
     ) -> None:
-        """Test the OLAS balance tracker lookup raises on Arbitrum, Celo and Ethereum."""
+        """Test the OLAS balance tracker lookup raises on chains with no OLAS tracker."""
         strategy = TokenPaymentStrategy(
             ledger_api=mock_ledger_api,
             payment_type=PaymentType.OLAS_TOKEN,

@@ -65,7 +65,7 @@ Run `setup` for each chain you interact with, and ensure your `.env` file has th
 
 **Supported chains:** `gnosis`, `base`, `polygon`, `optimism`, `robinhood`, `arbitrum`, `celo`, `ethereum`
 
-All commands require `--chain-config` with one of these eight chain names.
+All commands require `--chain-config` with one of these chain names.
 
 | Chain | Marketplace | Agent Mode | Native Payment | NVM Subscriptions | OLAS Payments | USDC Payments |
 |-------|-------------|------------|----------------|-------------------|---------------|---------------|
