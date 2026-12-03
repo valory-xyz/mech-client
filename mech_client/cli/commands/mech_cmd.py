@@ -134,7 +134,7 @@ def mech_list(chain_config: str) -> None:
 
     Base/Polygon require MECHX_MARKETPLACE_BASE_SQUID_URL or
     MECHX_MARKETPLACE_POLYGON_SQUID_URL from your deployment operator, and
-    Arbitrum/Celo require MECHX_SUBGRAPH_URL. Other chains use configured
+    Arbitrum/Celo/Ethereum require MECHX_SUBGRAPH_URL. Other chains use configured
     defaults, which MECHX_SUBGRAPH_URL overrides.
 
     Example: mechx mech list --chain-config gnosis

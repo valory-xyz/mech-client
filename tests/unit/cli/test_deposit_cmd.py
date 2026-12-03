@@ -149,7 +149,7 @@ class TestDepositNativeCommand:
         assert result.exit_code == 1
         assert "does not support marketplace deposits" in result.output
         assert (
-            "Supported chains: gnosis, base, polygon, optimism, robinhood, arbitrum, celo"
+            "Supported chains: gnosis, base, polygon, optimism, robinhood, arbitrum, celo, ethereum"
             in result.output
         )
 
@@ -564,7 +564,7 @@ class TestDepositTokenCommand:
         assert result.exit_code == 1
         assert "does not support marketplace deposits" in result.output
         assert (
-            "Supported chains: gnosis, base, polygon, optimism, robinhood, arbitrum, celo"
+            "Supported chains: gnosis, base, polygon, optimism, robinhood, arbitrum, celo, ethereum"
             in result.output
         )
 

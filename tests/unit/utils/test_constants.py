@@ -26,7 +26,7 @@ from mech_client.utils.constants import (
 )
 
 
-def test_supported_marketplace_chains_include_arbitrum_and_celo() -> None:
+def test_supported_marketplace_chains_include_arbitrum_celo_and_ethereum() -> None:
     """Test every marketplace chain is listed, in the order the help shows them."""
     assert SUPPORTED_MARKETPLACE_CHAINS == [
         "gnosis",
@@ -36,6 +36,7 @@ def test_supported_marketplace_chains_include_arbitrum_and_celo() -> None:
         "robinhood",
         "arbitrum",
         "celo",
+        "ethereum",
     ]
 
 
@@ -46,5 +47,5 @@ def test_chain_config_help_names_every_chain() -> None:
     )
     assert CHAIN_CONFIG_HELP == (
         "Chain configuration name "
-        "(gnosis, base, polygon, optimism, robinhood, arbitrum, celo)."
+        "(gnosis, base, polygon, optimism, robinhood, arbitrum, celo, ethereum)."
     )

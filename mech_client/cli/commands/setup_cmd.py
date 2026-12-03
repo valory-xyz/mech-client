@@ -37,6 +37,7 @@ CHAIN_TO_TEMPLATE = {
     "robinhood": CURR_DIR / "templates" / "mech_client_robinhood.json",
     "arbitrum": CURR_DIR / "templates" / "mech_client_arbitrum.json",
     "celo": CURR_DIR / "templates" / "mech_client_celo.json",
+    "ethereum": CURR_DIR / "templates" / "mech_client_ethereum.json",
 }
 
 

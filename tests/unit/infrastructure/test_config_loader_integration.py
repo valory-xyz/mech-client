@@ -128,6 +128,14 @@ class TestGetMechConfigIntegration:
                 "https://celo-rpc.publicnode.com",
                 id="celo",
             ),
+            pytest.param(
+                "ethereum",
+                1,
+                "0x3d6494CE09a9f40c0B5a92BdBD7c7A9b0e3912b1",
+                "0x0561cE39A1ab785B02DE0D9903125702559993A1",
+                "https://ethereum-rpc.publicnode.com",
+                id="ethereum",
+            ),
         ],
     )
     def test_load_marketplace_config_without_subgraph(

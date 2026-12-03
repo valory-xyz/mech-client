@@ -241,12 +241,13 @@ class TestValoryOperatedLabels:
 
 @pytest.mark.parametrize("command", ["list", "info"])
 def test_help_lists_every_marketplace_chain(command: str) -> None:
-    """Test mech list and info name Arbitrum and Celo among their chains."""
+    """Test mech list and info name Arbitrum, Celo and Ethereum among their chains."""
     result = CliRunner().invoke(mech, [command, "--help"])
 
     assert result.exit_code == 0
     assert "arbitrum" in result.output
     assert "celo" in result.output
+    assert "ethereum" in result.output
 
 
 class TestMechListCommand:

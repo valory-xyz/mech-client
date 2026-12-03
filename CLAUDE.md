@@ -60,11 +60,11 @@ export MECHX_CHAIN_RPC='https://mainnet.base.org'  # Base
 
 ### Issue: Custom Subgraph URL
 
-**Note:** Only Gnosis, Optimism and Robinhood have default subgraph URLs: Base and Polygon need their squid variables, and Arbitrum and Celo require `MECHX_SUBGRAPH_URL`. See the Subgraph bullet under the chain table in [docs/COMMANDS.md](./docs/COMMANDS.md).
+**Note:** Only Gnosis, Optimism and Robinhood have default subgraph URLs: Base and Polygon need their squid variables, and Arbitrum, Celo and Ethereum require `MECHX_SUBGRAPH_URL`. See the Subgraph bullet under the chain table in [docs/COMMANDS.md](./docs/COMMANDS.md).
 
 **Solution:**
 ```bash
-# Required on Arbitrum and Celo; on any chain it replaces the endpoint (on Base/Polygon, the squid variable too)
+# Required on Arbitrum, Celo and Ethereum; on any chain it replaces the endpoint (on Base/Polygon, the squid variable too)
 export MECHX_SUBGRAPH_URL='https://your-custom-subgraph-url'
 
 # Default URLs (already configured):
@@ -416,9 +416,9 @@ Version bump checklist:
 ## Important Notes
 
 - **Python version**: >=3.10, <3.15 (CI tests 3.10 through 3.14)
-- **Supported chains**: gnosis, base, polygon, optimism, robinhood, arbitrum, celo (Arbitrum and Celo with no default indexer)
+- **Supported chains**: gnosis, base, polygon, optimism, robinhood, arbitrum, celo, ethereum (Arbitrum, Celo and Ethereum with no default indexer)
 - **Main dependencies**: `olas-operate-middleware`, `safe-eth-py`, `gql`, `click`
-- **Agent mode**: Supports gnosis, base, polygon, optimism, robinhood, arbitrum, celo
+- **Agent mode**: Supports gnosis, base, polygon, optimism, robinhood, arbitrum, celo, ethereum
 - **Always use custom RPC providers** for reliability (public RPCs may be rate-limited)
 - **Transaction timeout**: 5 minutes (300 seconds) for `wait_for_receipt()`
 

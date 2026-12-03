@@ -566,9 +566,12 @@ class TestNativePaymentStrategyMethods:
             pytest.param(
                 42220, "0x2E008211f34b25A7d7c102403c6C2C3B665a1abe", id="celo"
             ),
+            pytest.param(
+                1, "0x528befb0F8c6a988C9F42345DA6d053d66b3B9B6", id="ethereum"
+            ),
         ],
     )
-    def test_get_balance_tracker_address_on_arbitrum_and_celo(
+    def test_get_balance_tracker_address_on_new_chains(
         self, mock_ledger_api: MagicMock, chain_id: int, tracker: str
     ) -> None:
         """Test the native tracker is the one each chain's marketplace maps."""
@@ -753,9 +756,15 @@ class TestTokenPaymentStrategyMethods:
                 "0x97371B1C0cDA1D04dFc43DFb50a04645b7Bc9BEe",
                 id="celo",
             ),
+            pytest.param(
+                1,
+                "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+                "0x897aee2e6F3d37740D334C55Caea2e0caC82aa14",
+                id="ethereum",
+            ),
         ],
     )
-    def test_usdc_type_resolves_on_arbitrum_and_celo(
+    def test_usdc_type_resolves_on_new_chains(
         self,
         mock_ledger_api: MagicMock,
         chain_id: int,
@@ -773,12 +782,16 @@ class TestTokenPaymentStrategyMethods:
 
     @pytest.mark.parametrize(
         "chain_id",
-        [pytest.param(42161, id="arbitrum"), pytest.param(42220, id="celo")],
+        [
+            pytest.param(42161, id="arbitrum"),
+            pytest.param(42220, id="celo"),
+            pytest.param(1, id="ethereum"),
+        ],
     )
-    def test_get_payment_token_address_olas_raises_for_arbitrum_and_celo(
+    def test_get_payment_token_address_olas_raises_for_new_chains(
         self, mock_ledger_api: MagicMock, chain_id: int
     ) -> None:
-        """Test OLAS deposits fail early on Arbitrum and Celo (no OLAS mech yet)."""
+        """Test OLAS deposits fail early on Arbitrum, Celo and Ethereum (no OLAS mech yet)."""
         strategy = TokenPaymentStrategy(
             ledger_api=mock_ledger_api,
             payment_type=PaymentType.OLAS_TOKEN,
@@ -791,12 +804,16 @@ class TestTokenPaymentStrategyMethods:
 
     @pytest.mark.parametrize(
         "chain_id",
-        [pytest.param(42161, id="arbitrum"), pytest.param(42220, id="celo")],
+        [
+            pytest.param(42161, id="arbitrum"),
+            pytest.param(42220, id="celo"),
+            pytest.param(1, id="ethereum"),
+        ],
     )
-    def test_get_balance_tracker_address_olas_raises_for_arbitrum_and_celo(
+    def test_get_balance_tracker_address_olas_raises_for_new_chains(
         self, mock_ledger_api: MagicMock, chain_id: int
     ) -> None:
-        """Test the OLAS balance tracker lookup raises on Arbitrum and Celo."""
+        """Test the OLAS balance tracker lookup raises on Arbitrum, Celo and Ethereum."""
         strategy = TokenPaymentStrategy(
             ledger_api=mock_ledger_api,
             payment_type=PaymentType.OLAS_TOKEN,

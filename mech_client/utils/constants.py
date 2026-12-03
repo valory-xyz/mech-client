@@ -54,6 +54,7 @@ SUPPORTED_MARKETPLACE_CHAINS = [
     "robinhood",
     "arbitrum",
     "celo",
+    "ethereum",
 ]
 
 
@@ -96,6 +97,7 @@ OPTIMISM_CHAIN_ID = 10
 ROBINHOOD_CHAIN_ID = 4663
 ARBITRUM_CHAIN_ID = 42161
 CELO_CHAIN_ID = 42220
+ETHEREUM_CHAIN_ID = 1
 
 CHAIN_ID_TO_NAME = {
     GNOSIS_CHAIN_ID: "gnosis",
@@ -105,6 +107,7 @@ CHAIN_ID_TO_NAME = {
     ROBINHOOD_CHAIN_ID: "robinhood",
     ARBITRUM_CHAIN_ID: "arbitrum",
     CELO_CHAIN_ID: "celo",
+    ETHEREUM_CHAIN_ID: "ethereum",
 }
 
 CHAIN_NAME_TO_ID = {
@@ -115,6 +118,7 @@ CHAIN_NAME_TO_ID = {
     "robinhood": ROBINHOOD_CHAIN_ID,
     "arbitrum": ARBITRUM_CHAIN_ID,
     "celo": CELO_CHAIN_ID,
+    "ethereum": ETHEREUM_CHAIN_ID,
 }
 
 # Safe multisig constants
