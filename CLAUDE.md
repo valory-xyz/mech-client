@@ -271,7 +271,7 @@ for chain_type, safe_address in master_wallet.safes.items():
         break
 ```
 
-**Service Token ID:** Access via `service.chain_configs[chain_config].chain_data.token`. Token is `-1` if not deployed yet.
+**Service Token ID:** Access via `find_operate_service(operate, chain_config).chain_entry.chain_data.token` (`infrastructure/operate/chains.py`). Token is `-1` if not deployed yet. Never index `service.chain_configs` by the mech-client chain name: operate keys some chains differently (Arbitrum is `arbitrum_one`).
 
 ### 7. Type Hints
 
