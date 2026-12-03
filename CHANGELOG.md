@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### ✨ Added
 
-- **Arbitrum (42161) and Celo (42220)**: marketplace requests (on-chain and off-chain), native, OLAS and USDC deposits, `tool` commands, and agent mode (`setup`). `mechs.json` now carries both chains' marketplace and complementary metadata contracts, and `contract_addresses.py` their balance trackers and payment tokens, each read back on chain. `mech list` and `mech info` are not available on these chains yet: their marketplace and service registry indexers have no default URL. ([#286](https://github.com/valory-xyz/mech-client/issues/286))
+- **Arbitrum (42161) and Celo (42220)**: marketplace requests (on-chain and off-chain), native, OLAS and USDC deposits, `tool` commands, and agent mode (`setup`). `mechs.json` now carries both chains' marketplace and complementary metadata contracts, and `contract_addresses.py` their balance trackers and payment tokens. Neither chain has a default indexer yet: `mech list` and `mech info` there need `MECHX_SUBGRAPH_URL` (and `MECHX_REGISTRY_SUBGRAPH_URL`). ([#286](https://github.com/valory-xyz/mech-client/issues/286))
 
 ## [0.27.0] - 2026-11-25
 

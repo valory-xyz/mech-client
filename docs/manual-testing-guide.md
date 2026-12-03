@@ -130,7 +130,7 @@ ls ~/.operate_mech_client/services/
 # Should show a service directory
 ```
 
-**Supported Chains**: gnosis, base, polygon, optimism, robinhood
+**Supported Chains**: gnosis, base, polygon, optimism, robinhood, arbitrum, celo
 
 ---
 
@@ -326,7 +326,7 @@ Deposit successful!
 **Verification**:
 Check your prepaid balance on the blockchain explorer for the BalanceTrackerFixedPriceNative contract.
 
-**Supported Chains**: gnosis, base, polygon, optimism, robinhood
+**Supported Chains**: gnosis, base, polygon, optimism, robinhood, arbitrum, celo
 
 ---
 
@@ -361,7 +361,7 @@ Deposit successful!
 - ✅ Transaction succeeds with "0x" prefix in URL
 - ✅ Balance updated for Safe address in BalanceTracker contract
 
-**Supported Chains**: gnosis, base, polygon, optimism, robinhood
+**Supported Chains**: gnosis, base, polygon, optimism, robinhood, arbitrum, celo
 
 ---
 
@@ -409,7 +409,7 @@ Deposit successful!
 - ✅ Both transaction URLs have "0x" prefix
 - ✅ Balance updated in BalanceTracker contract
 
-**Supported Chains**: gnosis, base, polygon, optimism, robinhood (`usdc` is USDG on Robinhood)
+**Supported Chains**: gnosis, base, polygon, optimism, robinhood, arbitrum, celo (`usdc` is USDG on Robinhood)
 
 ---
 
@@ -459,7 +459,7 @@ Deposit successful!
 - ✅ Both transaction URLs have "0x" prefix
 - ✅ Balance updated for Safe address in BalanceTracker contract
 
-**Supported Chains**: gnosis, base, polygon, optimism, robinhood (`usdc` is USDG on Robinhood)
+**Supported Chains**: gnosis, base, polygon, optimism, robinhood, arbitrum, celo (`usdc` is USDG on Robinhood)
 
 ---
 
@@ -1014,7 +1014,7 @@ mechx subscription purchase --chain-config gnosis
 
 **Goal**: Verify functionality across different chains
 
-**Chains to Test**: gnosis, base, polygon, optimism, robinhood
+**Chains to Test**: gnosis, base, polygon, optimism, robinhood, arbitrum, celo
 
 **Test per Chain**:
 - [ ] Interact command works
@@ -1090,7 +1090,7 @@ export MECHX_CHAIN_RPC='https://rpc.ankr.com/gnosis'
 
 **Cause**: Chain doesn't have marketplace contract
 
-**Solution**: Use supported chains (gnosis, base, polygon, optimism, robinhood)
+**Solution**: Use supported chains (gnosis, base, polygon, optimism, robinhood, arbitrum, celo)
 
 ### Issue: "MECHX_SUBGRAPH_URL is required"
 
@@ -1134,7 +1134,7 @@ Use this template to document your testing:
 
 **Tester**: [Name]
 **Version**: [mech-client version]
-**Chain**: [gnosis/base/polygon/optimism/robinhood]
+**Chain**: [gnosis/base/polygon/optimism/robinhood/arbitrum/celo]
 
 ### Tests Completed
 

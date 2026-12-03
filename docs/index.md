@@ -85,8 +85,8 @@ All commands require `--chain-config` with one of these seven chain names.
 - **OLAS/USDC Payments**: Chains supporting `deposit token` command with OLAS or USDC tokens. On Robinhood the USDC payment type uses USDG, so `--token-type usdc` deposits USDG.
 
 **Important Notes:**
-- Arbitrum and Celo have no default indexer yet, so `mech list` and `mech info` are not available on them.
-- The `mech list` command works on all supported chains (except Arbitrum and Celo) after configuring Base/Polygon squid variables; other chains have defaults (on Robinhood, the marketplace squid). The `MECHX_SUBGRAPH_URL` environment variable is optional and only needed to override defaults.
+- Arbitrum and Celo have no default indexer yet: `mech list` and `mech info` there need `MECHX_SUBGRAPH_URL` (and `MECHX_REGISTRY_SUBGRAPH_URL`).
+- The `mech list` command works on all supported chains after configuring Base/Polygon squid variables; other chains have defaults (on Robinhood, the marketplace squid). The `MECHX_SUBGRAPH_URL` environment variable is optional and only needed to override defaults.
 - For other marketplace commands (`request`, deposits), subgraph is not required.
 
 ## 1. How to Send a request to a Mech (registered on the Mech MarketPlace)
