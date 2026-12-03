@@ -297,6 +297,6 @@ All commands require `--chain-config` with one of these seven chain names. Arbit
 - `mech list`: Requires marketplace + a subgraph (defaults for Gnosis, Optimism and Robinhood; Base/Polygon require configured squid envs; optionally override with `MECHX_SUBGRAPH_URL`)
 - `request`: Requires marketplace contract and standard Olas service registry
 - `deposit native`: Requires marketplace + native payment support (Gnosis, Base, Polygon, Optimism, Robinhood, Arbitrum, Celo)
-- `deposit token`: Requires marketplace + token addresses in config (Gnosis, Base, Polygon, Optimism, Arbitrum, Celo; USDC type only on Robinhood, which is USDG)
+- `deposit token`: Requires marketplace + token addresses in config (Gnosis, Base, Polygon, Optimism; USDC type only on Arbitrum, Celo and Robinhood, where it is USDG)
 - `subscription purchase`: Requires marketplace + NVM subscription support (Gnosis, Base)
 - `setup`: Gnosis, Base, Polygon, Optimism, Robinhood, Arbitrum, Celo

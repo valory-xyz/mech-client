@@ -488,3 +488,26 @@ class TestArbitrumOperateName:
         assert result["master_safe"] == "0xMasterSafe"
         assert result["agent_safe"] == "0xAgentSafe"
         mock_print.assert_called_once_with(result, 42)
+
+    @patch("mech_client.services.setup_service.SetupService._print_wallet_box")
+    @patch("mech_client.services.setup_service.OperateManager")
+    def test_display_wallets_without_a_chain_entry_shows_no_agent_safe(
+        self, mock_operate_manager: MagicMock, mock_print: MagicMock
+    ) -> None:
+        """Test a service with no chain_configs entry for the chain still lists wallets."""
+        wallet = MagicMock(address="0xMaster", safes={})
+        service = MagicMock(agent_addresses=["0xAgent"], chain_configs={})
+        service_manager = MagicMock()
+        service_manager.json = [
+            {"home_chain": "arbitrum_one", "service_config_id": "arb-id"}
+        ]
+        service_manager.load.return_value = service
+        operate = mock_operate_manager.return_value.operate
+        operate.wallet_manager.load.return_value = wallet
+        operate.service_manager.return_value = service_manager
+
+        result = SetupService("arbitrum", Path("/t.json")).display_wallets()
+
+        assert result is not None
+        assert result["agent_safe"] == "N/A"
+        mock_print.assert_called_once_with(result, None)
