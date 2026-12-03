@@ -154,8 +154,13 @@ class TestGetMechConfigIntegration:
         assert CHAIN_ID_TO_NAME[chain_id] == chain
         assert CHAIN_NAME_TO_ID[chain] == chain_id
 
-    def test_arbitrum_gas_limit_covers_a_marketplace_request(self) -> None:
-        """Test Arbitrum's fallback gas limit covers a request (one used 453,526 gas)."""
+    def test_arbitrum_gas_limit_covers_a_marketplace_request(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Test Arbitrum's fallback gas limit covers a marketplace request."""
+        monkeypatch.delenv("MECHX_GAS_LIMIT", raising=False)
+        monkeypatch.delenv("MECHX_CHAIN_RPC", raising=False)
+
         assert get_mech_config("arbitrum").gas_limit >= 500_000
 
     def test_every_mechs_json_entry_loads_with_a_valid_dialect(self) -> None:
