@@ -146,13 +146,11 @@ class SetupService:
 
             service, chain_entry = found
             agent_eoa = service.agent_addresses[0] if service.agent_addresses else "N/A"
-            agent_safe = (
-                chain_entry.chain_data.multisig if chain_entry is not None else "N/A"
-            )
-
+            agent_safe = "N/A"
             # Get service token ID for marketplace URL
             service_token = None
             if chain_entry is not None:
+                agent_safe = chain_entry.chain_data.multisig
                 token = chain_entry.chain_data.token
                 # Token is -1 if not yet deployed on-chain
                 if token != -1:
