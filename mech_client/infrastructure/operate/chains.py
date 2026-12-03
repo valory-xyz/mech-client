@@ -19,6 +19,8 @@
 
 """Chain names as the operate middleware spells them."""
 
+from typing import Any, Optional
+
 _OPERATE_CHAIN_NAMES = {"arbitrum": "arbitrum_one"}
 
 
@@ -30,3 +32,19 @@ def operate_chain_name(chain_config: str) -> str:
     :return: The name operate uses for that chain
     """
     return _OPERATE_CHAIN_NAMES.get(chain_config, chain_config)
+
+
+def find_operate_service(operate: Any, chain_config: str) -> Optional[Any]:
+    """
+    Load the operate service whose home chain is a mech-client chain.
+
+    :param operate: OperateApp instance
+    :param chain_config: Chain configuration name
+    :return: The loaded service, or None if none is set up for that chain
+    """
+    operate_chain = operate_chain_name(chain_config)
+    service_manager = operate.service_manager()
+    for service in service_manager.json:
+        if service["home_chain"] == operate_chain:
+            return service_manager.load(service["service_config_id"])
+    return None

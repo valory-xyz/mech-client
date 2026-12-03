@@ -27,7 +27,10 @@ from typing import Dict, Optional
 from mech_client.infrastructure.config import get_mech_config
 from mech_client.infrastructure.config.environment import EnvironmentConfig
 from mech_client.infrastructure.operate import OperateManager
-from mech_client.infrastructure.operate.chains import operate_chain_name
+from mech_client.infrastructure.operate.chains import (
+    find_operate_service,
+    operate_chain_name,
+)
 from operate.quickstart.run_service import run_service
 
 logger = logging.getLogger(__name__)
@@ -136,19 +139,11 @@ class SetupService:
                     master_safe = str(safe_address)
                     break
 
-            # Load service
-            service_manager = operate.service_manager()
-            service_config_id = None
-            for service in service_manager.json:
-                if service["home_chain"] == operate_chain:
-                    service_config_id = service["service_config_id"]
-                    break
-
-            if not service_config_id:
+            service = find_operate_service(operate, self.chain_config)
+            if not service:
                 logger.error("Could not find a service for %s", self.chain_config)
                 return None
 
-            service = service_manager.load(service_config_id)
             agent_eoa = service.agent_addresses[0] if service.agent_addresses else "N/A"
             agent_safe = (
                 service.chain_configs[operate_chain].chain_data.multisig

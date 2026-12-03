@@ -21,7 +21,10 @@
 
 from typing import Any, Optional
 
-from mech_client.infrastructure.operate.chains import operate_chain_name
+from mech_client.infrastructure.operate.chains import (
+    find_operate_service,
+    operate_chain_name,
+)
 from mech_client.infrastructure.operate.manager import OperateManager
 
 
@@ -42,12 +45,11 @@ def load_rpc_from_operate(chain_config: str) -> Optional[str]:
         if not manager.is_initialized():
             return None
 
-        operate_chain = operate_chain_name(chain_config)
-        service_obj = _find_service_for_chain(manager.operate, operate_chain)
+        service_obj = find_operate_service(manager.operate, chain_config)
         if not service_obj:
             return None
 
-        return _extract_rpc_from_service(service_obj, operate_chain)
+        return _extract_rpc_from_service(service_obj, operate_chain_name(chain_config))
 
     except Exception:  # pylint: disable=broad-except
         # If there's any error reading from operate config, return None
@@ -55,32 +57,17 @@ def load_rpc_from_operate(chain_config: str) -> Optional[str]:
         return None
 
 
-def _find_service_for_chain(operate: Any, chain_config: str) -> Optional[Any]:
-    """Find service object for the specified chain.
-
-    :param operate: OperateApp instance
-    :param chain_config: Chain configuration name
-    :return: Service object or None
-    """
-    service_manager = operate.service_manager()
-    for service in service_manager.json:
-        if service["home_chain"] == chain_config:
-            service_config_id = service["service_config_id"]
-            return service_manager.load(service_config_id)
-    return None
-
-
-def _extract_rpc_from_service(service_obj: Any, chain_config: str) -> Optional[str]:
+def _extract_rpc_from_service(service_obj: Any, operate_chain: str) -> Optional[str]:
     """Extract RPC URL from service configuration.
 
     :param service_obj: Service object
-    :param chain_config: Chain configuration name
+    :param operate_chain: The chain as operate names it
     :return: RPC URL or None
     """
-    if chain_config not in service_obj.chain_configs:
+    if operate_chain not in service_obj.chain_configs:
         return None
 
-    chain_data = service_obj.chain_configs[chain_config]
+    chain_data = service_obj.chain_configs[operate_chain]
     if not hasattr(chain_data, "ledger_config") or not chain_data.ledger_config:
         return None
 

@@ -25,7 +25,6 @@ import pytest
 
 from mech_client.infrastructure.operate.config_loader import (
     _extract_rpc_from_service,
-    _find_service_for_chain,
     load_rpc_from_operate,
 )
 
@@ -201,60 +200,6 @@ class TestLoadRpcFromOperate:
         result = load_rpc_from_operate("gnosis")
 
         assert result is None
-
-
-class TestFindServiceForChain:
-    """Tests for _find_service_for_chain helper function."""
-
-    def test_returns_service_when_found(self) -> None:
-        """Test that service is returned when chain matches."""
-        mock_service = MagicMock()
-        mock_service_manager = MagicMock()
-        mock_service_manager.json = [
-            {"home_chain": "gnosis", "service_config_id": "test-service"}
-        ]
-        mock_service_manager.load.return_value = mock_service
-
-        mock_operate = MagicMock()
-        mock_operate.service_manager.return_value = mock_service_manager
-
-        result = _find_service_for_chain(mock_operate, "gnosis")
-
-        assert result == mock_service
-        mock_service_manager.load.assert_called_once_with("test-service")
-
-    def test_returns_none_when_not_found(self) -> None:
-        """Test that None is returned when no matching chain."""
-        mock_service_manager = MagicMock()
-        mock_service_manager.json = [
-            {"home_chain": "base", "service_config_id": "base-service"}
-        ]
-
-        mock_operate = MagicMock()
-        mock_operate.service_manager.return_value = mock_service_manager
-
-        result = _find_service_for_chain(mock_operate, "gnosis")
-
-        assert result is None
-
-    def test_returns_first_matching_service(self) -> None:
-        """Test that first matching service is returned when multiple exist."""
-        mock_service = MagicMock()
-        mock_service_manager = MagicMock()
-        mock_service_manager.json = [
-            {"home_chain": "gnosis", "service_config_id": "first-service"},
-            {"home_chain": "gnosis", "service_config_id": "second-service"},
-        ]
-        mock_service_manager.load.return_value = mock_service
-
-        mock_operate = MagicMock()
-        mock_operate.service_manager.return_value = mock_service_manager
-
-        result = _find_service_for_chain(mock_operate, "gnosis")
-
-        assert result == mock_service
-        # Should only load the first matching service
-        mock_service_manager.load.assert_called_once_with("first-service")
 
 
 class TestExtractRpcFromService:
