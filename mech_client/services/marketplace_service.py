@@ -51,13 +51,13 @@ from mech_client.domain.delivery import (
 )
 from mech_client.domain.operator import read_expected_costs
 from mech_client.domain.payment import PaymentStrategyFactory
+from mech_client.domain.payment.addresses import DEPOSIT_PAYMENT_TYPES
 from mech_client.domain.phases import (
     OnPhase,
     PHASE_POSTED,
     PHASE_REQUEST_ID,
     notify_phase,
 )
-from mech_client.domain.payment.addresses import DEPOSIT_PAYMENT_TYPES
 from mech_client.domain.request_id import explicit_request_digest, request_digest
 from mech_client.domain.signing import Signer
 from mech_client.domain.tools import ToolManager
