@@ -19,6 +19,7 @@
 
 """Shared unit-test helpers."""
 
+from typing import Callable, Iterator, List, Tuple
 from unittest.mock import MagicMock
 
 DEFAULT_SIGNER_ADDRESS = "0x" + "1" * 40
@@ -52,3 +53,18 @@ def create_mock_signer(
     mock_signer.sign_message.return_value = signature
     mock_signer.sign_safe_message.return_value = safe_signature
     return mock_signer
+
+
+def phase_recorder() -> Tuple[List[str], Callable[[str, float], None]]:
+    """An ``on_phase`` callback recording event names, and the list it records into."""
+    events: List[str] = []
+    return events, lambda event, at: events.append(event)
+
+
+def expiring_clock(polls: int) -> Iterator[float]:
+    """``time.time`` values that allow ``polls`` timeout checks, then expire."""
+    yield 0.0  # start_time
+    for _ in range(polls):
+        yield 0.0
+    while True:
+        yield 999.0

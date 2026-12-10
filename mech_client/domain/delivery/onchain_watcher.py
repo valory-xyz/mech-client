@@ -34,6 +34,12 @@ from mech_client.domain.delivery.constants import (
     WAIT_SLEEP,
 )
 from mech_client.domain.delivery.models import DeliveryResult
+from mech_client.domain.phases import (
+    OnPhase,
+    PHASE_POLL_ANSWERED,
+    PHASE_POLL_EMPTY,
+    PHASE_RESULT_FETCHED,
+)
 from mech_client.infrastructure.blockchain.abi_loader import get_abi
 from mech_client.infrastructure.ipfs.result_file import (
     build_result_file_url,
@@ -59,6 +65,7 @@ class OnchainDeliveryWatcher(DeliveryWatcher):
         marketplace_contract: Web3Contract,
         ledger_api: EthereumApi,
         timeout: Optional[float] = None,
+        on_phase: Optional[OnPhase] = None,
     ):
         """
         Initialize on-chain delivery watcher.
@@ -66,8 +73,10 @@ class OnchainDeliveryWatcher(DeliveryWatcher):
         :param marketplace_contract: Marketplace contract instance
         :param ledger_api: Ethereum API for blockchain interactions
         :param timeout: Maximum time to wait for delivery (default: 15 minutes)
+        :param on_phase: Called with each marketplace poll and result-file
+            event, see :mod:`mech_client.domain.phases`
         """
-        super().__init__(timeout or DEFAULT_TIMEOUT)
+        super().__init__(timeout or DEFAULT_TIMEOUT, on_phase)
         self.marketplace_contract = marketplace_contract
         self.ledger_api = ledger_api
 
@@ -133,6 +142,10 @@ class OnchainDeliveryWatcher(DeliveryWatcher):
             results[request_id] = DeliveryResult(
                 request_id=request_id, data=data, url=url
             )
+            self._phase(PHASE_RESULT_FETCHED)
+        # Delivered, but its Deliver event was not found in time: given up on.
+        for _ in set(request_id_to_mech) - set(urls):
+            self._phase(PHASE_RESULT_FETCHED)
         return results
 
     async def _wait_for_marketplace_delivery(
@@ -166,8 +179,12 @@ class OnchainDeliveryWatcher(DeliveryWatcher):
                 ):
                     return {}
 
-                if delivery_mech != ADDRESS_ZERO:
-                    request_ids_data[request_id] = delivery_mech
+                if delivery_mech == ADDRESS_ZERO:
+                    self._phase(PHASE_POLL_EMPTY)
+                    continue
+                if request_id not in request_ids_data:
+                    self._phase(PHASE_POLL_ANSWERED)
+                request_ids_data[request_id] = delivery_mech
 
             # All requests delivered
             if len(request_ids_data) == len(request_ids):

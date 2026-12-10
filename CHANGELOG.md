@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### ✨ Added
+
+- `on_phase` on `MarketplaceService.send_request`, `OffchainDeliveryWatcher` and `OnchainDeliveryWatcher`: an optional callback handed each phase event of a request with `time.monotonic()`, so a caller can time it to the ms. Events, per request: `request_id` once signed (off-chain), `posted` once each POST returned (a 402 and its retry after the auto-deposit are two) or the transaction was sent, `poll_empty` for each empty poll before the answer (a failed poll reports nothing), `poll_answered`, and `result_fetched` once the result is read or given up on. A callback that raises is logged at debug and ignored; an `async def` one is warned about once. `OnPhase` and the `PHASE_*` names are exported from `mech_client`.
+
 ## [0.28.0] - 2026-12-03
 
 ### ✨ Added

@@ -20,9 +20,10 @@
 """Offchain delivery watcher for polling offchain mech endpoints."""
 
 import asyncio
+import enum
 import logging
 import time
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple, Union
 
 import requests
 from mech_client.domain.delivery.base import DeliveryWatcher
@@ -33,10 +34,17 @@ from mech_client.domain.delivery.models import (
     FAULT_MECH,
     RunFailure,
 )
+from mech_client.domain.phases import (
+    OnPhase,
+    PHASE_POLL_ANSWERED,
+    PHASE_POLL_EMPTY,
+    PHASE_RESULT_FETCHED,
+)
 from mech_client.infrastructure.ipfs.result_file import (
     build_result_file_url,
     fetch_result_file,
 )
+from mech_client.utils.redaction import redacted_cause
 
 logger = logging.getLogger(__name__)
 
@@ -55,6 +63,12 @@ FAILED_STATUS = "failed"
 # `IPFS_URL_TEMPLATE` already carries the multibase and multicodec prefix, so a
 # delivery hash is the bare digest: 32 bytes, i.e. 64 hex characters.
 DELIVERY_HASH_BYTES = 32
+
+
+class _PollFailed(enum.Enum):
+    """A poll whose HTTP request raised, as opposed to one the mech has not answered yet."""
+
+    FAILED = enum.auto()
 
 
 def _is_delivery_hash(value: str) -> bool:
@@ -82,14 +96,21 @@ class OffchainDeliveryWatcher(
     for given request IDs.
     """
 
-    def __init__(self, mech_offchain_url: str, timeout: float):
+    def __init__(
+        self,
+        mech_offchain_url: str,
+        timeout: float,
+        on_phase: Optional[OnPhase] = None,
+    ):
         """
         Initialize offchain delivery watcher.
 
         :param mech_offchain_url: Base URL of the offchain mech
         :param timeout: Maximum time to wait for delivery (seconds)
+        :param on_phase: Called with each poll and result-file event, see
+            :mod:`mech_client.domain.phases`
         """
-        super().__init__(timeout)
+        super().__init__(timeout, on_phase)
         self.mech_offchain_url = mech_offchain_url.rstrip("/")
         self.deliver_url = f"{self.mech_offchain_url}/{OFFCHAIN_DELIVER_ENDPOINT}"
 
@@ -112,6 +133,8 @@ class OffchainDeliveryWatcher(
         # Retrying matters most for the ordinary case — a pinned file that
         # 404s until the gateway catches up — not just for unexpected errors.
         pending_files: Dict[str, Tuple[str, Optional[int]]] = {}
+        # A result-file retry re-polls these; the re-poll reports no poll event.
+        answered: Set[str] = set()
         prev_count = -1
         start_time = time.time()
 
@@ -134,8 +157,16 @@ class OffchainDeliveryWatcher(
 
                 try:
                     response = await self._fetch_offchain_data(request_id_int)
-                    if not response:
+                    if response is _PollFailed.FAILED:
+                        # not a poll with nothing: it says nothing of the delivery
                         continue
+                    if not response:
+                        if request_id not in answered:
+                            self._phase(PHASE_POLL_EMPTY)
+                        continue
+                    if request_id not in answered:
+                        answered.add(request_id)
+                        self._phase(PHASE_POLL_ANSWERED)
 
                     charged = self._charged_rate(response, request_id_int)
                     failure = self._run_failure(response)
@@ -153,6 +184,7 @@ class OffchainDeliveryWatcher(
                             actual_delivery_rate=charged,
                             failure=failure,
                         )
+                        self._phase(PHASE_RESULT_FETCHED)
                         continue
                     url = self._result_file_url(response, request_id_int)
                     if url is None:
@@ -162,6 +194,7 @@ class OffchainDeliveryWatcher(
                             data=response,
                             actual_delivery_rate=charged,
                         )
+                        self._phase(PHASE_RESULT_FETCHED)
                     else:
                         pending_files[request_id] = (url, charged)
                         # Off the event loop: a gateway round-trip here would
@@ -184,6 +217,7 @@ class OffchainDeliveryWatcher(
                             url=url,
                             actual_delivery_rate=charged,
                         )
+                        self._phase(PHASE_RESULT_FETCHED)
                     logger.info(
                         f"Received offchain response for request {request_id_int}"
                     )
@@ -223,6 +257,7 @@ class OffchainDeliveryWatcher(
             results[request_id] = DeliveryResult(
                 request_id=request_id, data=None, url=url, actual_delivery_rate=charged
             )
+            self._phase(PHASE_RESULT_FETCHED)
 
         return results
 
@@ -306,12 +341,15 @@ class OffchainDeliveryWatcher(
             return None
         return build_result_file_url(task_result, request_id_decimal)
 
-    async def _fetch_offchain_data(self, request_id: str) -> Any:
+    async def _fetch_offchain_data(
+        self, request_id: str
+    ) -> Union[Optional[Dict[str, Any]], _PollFailed]:
         """
         Fetch offchain data for a single request ID.
 
         :param request_id: Request ID (as integer string)
-        :return: Response data if available, None otherwise
+        :return: Response data if available, None if the mech has not
+            answered, ``_PollFailed.FAILED`` if the request itself failed
         """
         try:
             # Make synchronous request in async context
@@ -329,8 +367,11 @@ class OffchainDeliveryWatcher(
             if data:
                 return data
 
-        except requests.exceptions.RequestException:
-            # Return None if request fails (will retry)
-            pass
+        except requests.exceptions.RequestException as e:
+            # the next cycle retries it
+            logger.debug(
+                "Delivery poll for request %s failed: %s", request_id, redacted_cause(e)
+            )
+            return _PollFailed.FAILED
 
         return None
