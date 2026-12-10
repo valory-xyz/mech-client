@@ -58,10 +58,10 @@ def notify_phase(on_phase: Optional[OnPhase], event: Phase) -> None:
     except Exception:  # pylint: disable=broad-except
         logger.debug("on_phase callback failed for %s", event, exc_info=True)
         return
-    if inspect.isawaitable(returned):
-        # nothing here awaits it, and waiting would delay the request
-        if inspect.iscoroutine(returned):
-            returned.close()
+    if inspect.iscoroutine(returned):
+        # an async callback: nothing here awaits it, and waiting would delay
+        # the request, so it is closed unrun
+        returned.close()
         logger.warning(
             "on_phase must be synchronous; the %s event was not recorded", event
         )

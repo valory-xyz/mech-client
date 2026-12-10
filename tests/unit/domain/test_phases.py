@@ -19,6 +19,7 @@
 
 """Tests for the phase events the delivery watchers report."""
 
+import inspect
 from typing import Any, Callable, List, Tuple
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -85,30 +86,36 @@ class TestNotifyPhase:
 
     def test_an_async_callback_is_closed_and_warned_about(self) -> None:
         """A coroutine nothing would await is closed, never left pending."""
-        seen: List[str] = []
+        coroutines: List[Any] = []
 
-        async def callback(event: str, at: float) -> None:
-            seen.append(event)  # never runs
+        async def record(event: str, at: float) -> None:
+            """Never runs."""
+
+        def callback(event: str, at: float) -> Any:
+            coroutines.append(record(event, at))
+            return coroutines[-1]
 
         with patch.object(phases, "logger") as logger:
             notify_phase(callback, phases.PHASE_POSTED)
 
-        assert seen == []
-        logger.warning.assert_called_once()
+        assert inspect.getcoroutinestate(coroutines[0]) == inspect.CORO_CLOSED
+        logger.warning.assert_called_once_with(
+            "on_phase must be synchronous; the %s event was not recorded", "posted"
+        )
 
-    def test_an_awaitable_that_is_not_a_coroutine_is_warned_about(self) -> None:
-        """Any awaitable is refused the same way."""
+    def test_a_returned_task_is_left_to_run(self) -> None:
+        """A sync callback that scheduled its own work has recorded the event."""
 
-        class Awaitable:  # pylint: disable=too-few-public-methods
-            """Awaitable, but not a coroutine."""
+        class Scheduled:  # pylint: disable=too-few-public-methods
+            """Awaitable, like a Task the callback started, but not a coroutine."""
 
             def __await__(self) -> Any:
                 return iter([])
 
         with patch.object(phases, "logger") as logger:
-            notify_phase(MagicMock(return_value=Awaitable()), phases.PHASE_POSTED)
+            notify_phase(MagicMock(return_value=Scheduled()), phases.PHASE_POSTED)
 
-        logger.warning.assert_called_once()
+        logger.warning.assert_not_called()
 
     def test_a_raising_callback_is_logged_at_debug_and_swallowed(self) -> None:
         """A callback bug never reaches the request."""
@@ -400,21 +407,8 @@ class TestOnchainWatcherPhases:
         assert events == ["result_fetched"]
 
 
-def _onchain_clock(cycles: int) -> Any:
-    """``time.time`` for the on-chain wait: inside the budget ``cycles`` times, then past it."""
-
-    def clock() -> Any:
-        yield 0.0  # start_time
-        for _ in range(cycles - 1):
-            yield 0.0
-        while True:
-            yield 999.0
-
-    return clock()
-
-
 class TestOnchainWatcherTimeout:
-    """An on-chain wait that runs out reports nothing for an id still pending."""
+    """A timed-out on-chain wait: no ``poll_answered`` or ``result_fetched`` for a pending id."""
 
     @pytest.mark.asyncio
     @patch(f"{ONCHAIN}.logger", MagicMock())
@@ -424,7 +418,7 @@ class TestOnchainWatcherTimeout:
         self, _sleep: AsyncMock, mock_time: MagicMock
     ) -> None:
         """Never delivered: one ``poll_empty`` per cycle and nothing else."""
-        mock_time.side_effect = _onchain_clock(3)
+        mock_time.side_effect = _expiring_clock(2)
         contract = MagicMock()
         contract.functions.mapRequestIdInfos.return_value.call.return_value = [
             "data",
@@ -448,7 +442,7 @@ class TestOnchainWatcherTimeout:
         self, _fetch: MagicMock, _sleep: AsyncMock, mock_time: MagicMock
     ) -> None:
         """One id delivered, its sibling still pending at the timeout."""
-        mock_time.side_effect = _onchain_clock(2)
+        mock_time.side_effect = _expiring_clock(1)
         mech = "0x" + "1" * 40
         contract = MagicMock()
         contract.functions.mapRequestIdInfos.return_value.call.side_effect = [
