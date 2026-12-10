@@ -733,9 +733,7 @@ class MarketplaceService(
             refused (:class:`OffchainTopUpFailed`) before that deposit is
             sent. ``None`` sets no cap; each auto-deposit keeps its
             ``_MAX_AUTO_DEPOSIT_RATIO`` bound either way.
-        :param on_phase: Called with each phase event of each request, see
-            :mod:`mech_client.domain.phases`. Off-chain, an auto-deposit
-            after a 402 falls between that POST's ``posted`` and the retry's.
+        :param on_phase: Phase callback, see :mod:`mech_client.domain.phases`.
         :return: A :class:`RequestResult` with ``tx_hash`` and ``receipt``
             (both ``None`` on the offchain path, which has no transaction),
             ``request_ids``, and ``deliveries`` mapping each request ID to a
@@ -1711,8 +1709,7 @@ class MarketplaceService(
         :param deposit_budget: what the call's deposits may still move, shared
             by every request of one ``send_request`` call; ``None`` leaves only
             the ratio bound.
-        :param on_phase: told ``posted`` as each POST returns, so the
-            auto-deposit falls between the 402's and the retry's.
+        :param on_phase: Phase callback, see :mod:`mech_client.domain.phases`.
         :return: the (possibly retried) HTTP response.
         :raises _MechRefusal: on a 402 when auto-deposit is disabled, when
             it asks for more than the signed cap, on a non-positive shortfall

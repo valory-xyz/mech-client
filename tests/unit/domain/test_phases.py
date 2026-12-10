@@ -83,6 +83,33 @@ class TestNotifyPhase:
 
         on_phase.assert_called_once_with("posted", 12.5)
 
+    def test_an_async_callback_is_closed_and_warned_about(self) -> None:
+        """A coroutine nothing would await is closed, never left pending."""
+        seen: List[str] = []
+
+        async def callback(event: str, at: float) -> None:
+            seen.append(event)  # never runs
+
+        with patch.object(phases, "logger") as logger:
+            notify_phase(callback, phases.PHASE_POSTED)
+
+        assert seen == []
+        logger.warning.assert_called_once()
+
+    def test_an_awaitable_that_is_not_a_coroutine_is_warned_about(self) -> None:
+        """Any awaitable is refused the same way."""
+
+        class Awaitable:  # pylint: disable=too-few-public-methods
+            """Awaitable, but not a coroutine."""
+
+            def __await__(self) -> Any:
+                return iter([])
+
+        with patch.object(phases, "logger") as logger:
+            notify_phase(MagicMock(return_value=Awaitable()), phases.PHASE_POSTED)
+
+        logger.warning.assert_called_once()
+
     def test_a_raising_callback_is_logged_at_debug_and_swallowed(self) -> None:
         """A callback bug never reaches the request."""
         with patch.object(phases, "logger") as logger:
@@ -371,3 +398,79 @@ class TestOnchainWatcherPhases:
             await watcher.watch(["ab"])
 
         assert events == ["result_fetched"]
+
+
+def _onchain_clock(cycles: int) -> Any:
+    """``time.time`` for the on-chain wait: inside the budget ``cycles`` times, then past it."""
+
+    def clock() -> Any:
+        yield 0.0  # start_time
+        for _ in range(cycles - 1):
+            yield 0.0
+        while True:
+            yield 999.0
+
+    return clock()
+
+
+class TestOnchainWatcherTimeout:
+    """An on-chain wait that runs out reports nothing for an id still pending."""
+
+    @pytest.mark.asyncio
+    @patch(f"{ONCHAIN}.logger", MagicMock())
+    @patch(f"{ONCHAIN}.time.time")
+    @patch(f"{ONCHAIN}.asyncio.sleep", new_callable=AsyncMock)
+    async def test_on_phase_onchain_timeout(
+        self, _sleep: AsyncMock, mock_time: MagicMock
+    ) -> None:
+        """Never delivered: one ``poll_empty`` per cycle and nothing else."""
+        mock_time.side_effect = _onchain_clock(3)
+        contract = MagicMock()
+        contract.functions.mapRequestIdInfos.return_value.call.return_value = [
+            "data",
+            ADDRESS_ZERO,
+        ]
+        events, on_phase = _recorder()
+
+        results = await OnchainDeliveryWatcher(
+            contract, MagicMock(), 60.0, on_phase=on_phase
+        ).watch(["ab"])
+
+        assert results == {}
+        assert events == ["poll_empty"] * 3
+
+    @pytest.mark.asyncio
+    @patch(f"{ONCHAIN}.logger", MagicMock())
+    @patch(f"{ONCHAIN}.time.time")
+    @patch(f"{ONCHAIN}.asyncio.sleep", new_callable=AsyncMock)
+    @patch(f"{ONCHAIN}.fetch_result_file", return_value={"result": "x"})
+    async def test_only_the_delivered_id_is_answered_and_fetched(
+        self, _fetch: MagicMock, _sleep: AsyncMock, mock_time: MagicMock
+    ) -> None:
+        """One id delivered, its sibling still pending at the timeout."""
+        mock_time.side_effect = _onchain_clock(2)
+        mech = "0x" + "1" * 40
+        contract = MagicMock()
+        contract.functions.mapRequestIdInfos.return_value.call.side_effect = [
+            ["data", mech],
+            ["data", ADDRESS_ZERO],
+            ["data", mech],
+            ["data", ADDRESS_ZERO],
+        ]
+        events, on_phase = _recorder()
+        watcher = OnchainDeliveryWatcher(contract, MagicMock(), 60.0, on_phase=on_phase)
+
+        with patch.object(
+            watcher,
+            "_fetch_data_urls_from_mechs",
+            AsyncMock(return_value={"aa": "https://gateway/ipfs/x/170"}),
+        ):
+            results = await watcher.watch(["aa", "bb"])
+
+        assert list(results) == ["aa"]
+        assert events == [
+            "poll_answered",
+            "poll_empty",
+            "poll_empty",
+            "result_fetched",
+        ]

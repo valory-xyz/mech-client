@@ -5663,7 +5663,8 @@ class TestOnPhase:
         watcher_cls.post.side_effect = [_mock_http_response(200)]
         seen: List[Tuple[str, float]] = []
 
-        with patch("mech_client.domain.phases.time.monotonic", side_effect=[1.5, 2.25]):
+        with patch("mech_client.domain.phases.time") as clock:
+            clock.monotonic.side_effect = [1.5, 2.25]
             await _send_offchain(
                 service, _nonce_contract(5), on_phase=lambda e, at: seen.append((e, at))
             )
@@ -5735,6 +5736,25 @@ class TestOnPhase:
             )
 
         assert watcher_cls.post.call_count == 2
+        assert events == ["request_id", "posted", "posted"]
+
+    @pytest.mark.asyncio
+    async def test_on_phase_posted_on_second_402(
+        self, service: MarketplaceService, watcher_cls: MagicMock
+    ) -> None:
+        """A retry refused with a second 402 still returned: two ``posted``."""
+        watcher_cls.post.side_effect = [
+            _mock_http_response(402, {"required": "100", "currentBalance": "0"}),
+            _mock_http_response(402, {"required": "100", "currentBalance": "0"}),
+        ]
+        events, on_phase = self._recorder()
+
+        with patch.object(service, "_auto_deposit_for_402", return_value=100):
+            with pytest.raises(OffchainRequestRejected):
+                await _send_offchain(
+                    service, _nonce_contract(5), auto_deposit=True, on_phase=on_phase
+                )
+
         assert events == ["request_id", "posted", "posted"]
 
     @pytest.mark.asyncio
@@ -5865,3 +5885,48 @@ class TestOnPhase:
         assert at_receipt == [["posted", "posted"]]
         assert events == ["posted", "posted"]
         assert onchain_watcher_cls.call_args.kwargs["on_phase"] is on_phase
+
+
+class TestOnPhaseOnchainSend:
+    """On-chain, ``posted`` is a transaction that was sent."""
+
+    @pytest.mark.asyncio
+    @patch(f"{SERVICE}.OnchainDeliveryWatcher")
+    @patch(f"{SERVICE}.wait_for_receipt")
+    @patch(f"{SERVICE}.push_metadata_to_ipfs", return_value=("0x" + "b" * 64, "ipfs://h"))
+    @patch(f"{SERVICE}.PaymentStrategyFactory")
+    async def test_no_posted_when_the_transaction_is_not_sent(
+        self,
+        _payment_factory: MagicMock,
+        _push: MagicMock,
+        receipt: MagicMock,
+        _watcher_cls: MagicMock,
+    ) -> None:
+        """A send the RPC refuses reports nothing."""
+        service = _build_offchain_service()
+        service.tool_manager = MagicMock()
+        events: List[str] = []
+
+        with (
+            patch.object(service, "marketplace_contract", return_value=MagicMock()),
+            patch.object(
+                service,
+                "mech_info",
+                return_value=MechInfo(MECH_ADDRESS, 1, PaymentType.NATIVE, MECH_MAX_RATE),
+            ),
+            patch.object(service, "_validate_tools"),
+            patch.object(
+                service,
+                "_send_marketplace_request",
+                side_effect=ValueError("gas estimation failed"),
+            ),
+        ):
+            with pytest.raises(ValueError, match="gas estimation failed"):
+                await service.send_request(
+                    prompts=("p",),
+                    tools=("t",),
+                    on_phase=lambda event, at: events.append(event),
+                )
+
+        assert events == []
+        receipt.assert_not_called()

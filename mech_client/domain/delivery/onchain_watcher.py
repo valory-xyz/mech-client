@@ -181,10 +181,10 @@ class OnchainDeliveryWatcher(DeliveryWatcher):
 
                 if delivery_mech == ADDRESS_ZERO:
                     self._phase(PHASE_POLL_EMPTY)
-                else:
-                    if request_id not in request_ids_data:
-                        self._phase(PHASE_POLL_ANSWERED)
-                    request_ids_data[request_id] = delivery_mech
+                    continue
+                if request_id not in request_ids_data:
+                    self._phase(PHASE_POLL_ANSWERED)
+                request_ids_data[request_id] = delivery_mech
 
             # All requests delivered
             if len(request_ids_data) == len(request_ids):

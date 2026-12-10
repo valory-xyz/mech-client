@@ -23,7 +23,7 @@ from abc import ABC, abstractmethod
 from typing import Dict, List, Optional
 
 from mech_client.domain.delivery.models import DeliveryResult
-from mech_client.domain.phases import OnPhase, notify_phase
+from mech_client.domain.phases import OnPhase, Phase, notify_phase
 
 
 class DeliveryWatcher(ABC):  # pylint: disable=too-few-public-methods
@@ -44,7 +44,7 @@ class DeliveryWatcher(ABC):  # pylint: disable=too-few-public-methods
         self.timeout = timeout
         self.on_phase = on_phase
 
-    def _phase(self, event: str) -> None:
+    def _phase(self, event: Phase) -> None:
         """
         Report a phase event to ``on_phase``, if one was given.
 
