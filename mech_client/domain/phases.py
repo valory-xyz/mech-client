@@ -59,8 +59,7 @@ def notify_phase(on_phase: Optional[OnPhase], event: Phase) -> None:
         logger.debug("on_phase callback failed for %s", event, exc_info=True)
         return
     if inspect.iscoroutine(returned):
-        # an async callback: nothing here awaits it, and waiting would delay
-        # the request, so it is closed unrun
+        # awaiting would delay the request, and nothing else will await it
         returned.close()
         logger.warning(
             "on_phase must be synchronous; the %s event was not recorded", event

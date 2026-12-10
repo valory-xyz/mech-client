@@ -86,19 +86,16 @@ class TestNotifyPhase:
 
     def test_an_async_callback_is_closed_and_warned_about(self) -> None:
         """A coroutine nothing would await is closed, never left pending."""
-        coroutines: List[Any] = []
 
-        async def record(event: str, at: float) -> None:
+        async def record() -> None:
             """Never runs."""
 
-        def callback(event: str, at: float) -> Any:
-            coroutines.append(record(event, at))
-            return coroutines[-1]
+        coroutine = record()
 
         with patch.object(phases, "logger") as logger:
-            notify_phase(callback, phases.PHASE_POSTED)
+            notify_phase(MagicMock(return_value=coroutine), phases.PHASE_POSTED)
 
-        assert inspect.getcoroutinestate(coroutines[0]) == inspect.CORO_CLOSED
+        assert inspect.getcoroutinestate(coroutine) == inspect.CORO_CLOSED
         logger.warning.assert_called_once_with(
             "on_phase must be synchronous; the %s event was not recorded", "posted"
         )
