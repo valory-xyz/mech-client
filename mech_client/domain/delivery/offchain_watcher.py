@@ -62,6 +62,10 @@ FAILED_STATUS = "failed"
 # delivery hash is the bare digest: 32 bytes, i.e. 64 hex characters.
 DELIVERY_HASH_BYTES = 32
 
+# What `_fetch_offchain_data` returns for a request that failed (a 5xx, a
+# refused connection, a timeout), told apart from a mech with no answer yet.
+_POLL_FAILED: Any = object()
+
 
 def _is_delivery_hash(value: str) -> bool:
     """
@@ -125,7 +129,7 @@ class OffchainDeliveryWatcher(
         # Retrying matters most for the ordinary case — a pinned file that
         # 404s until the gateway catches up — not just for unexpected errors.
         pending_files: Dict[str, Tuple[str, Optional[int]]] = {}
-        # A result-file retry re-polls these; it reports no second poll_answered.
+        # A result-file retry re-polls these; the re-poll reports no poll event.
         answered: Set[str] = set()
         prev_count = -1
         start_time = time.time()
@@ -149,6 +153,9 @@ class OffchainDeliveryWatcher(
 
                 try:
                     response = await self._fetch_offchain_data(request_id_int)
+                    if response is _POLL_FAILED:
+                        # not a poll with nothing: it says nothing of the delivery
+                        continue
                     if not response:
                         if request_id not in answered:
                             self._phase(PHASE_POLL_EMPTY)
@@ -335,7 +342,8 @@ class OffchainDeliveryWatcher(
         Fetch offchain data for a single request ID.
 
         :param request_id: Request ID (as integer string)
-        :return: Response data if available, None otherwise
+        :return: Response data if available, None if the mech has not
+            answered, ``_POLL_FAILED`` if the request itself failed
         """
         try:
             # Make synchronous request in async context
@@ -354,7 +362,7 @@ class OffchainDeliveryWatcher(
                 return data
 
         except requests.exceptions.RequestException:
-            # Return None if request fails (will retry)
-            pass
+            # the next cycle retries it
+            return _POLL_FAILED
 
         return None
