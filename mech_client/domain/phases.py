@@ -45,8 +45,7 @@ PHASE_POLL_EMPTY: Phase = "poll_empty"
 PHASE_POLL_ANSWERED: Phase = "poll_answered"
 PHASE_RESULT_FETCHED: Phase = "result_fetched"
 
-# Async callbacks already warned about: a watch fires an event every poll, so
-# warn once per callback, not once per event.
+# a watch fires every poll, so warn once per callback, not per event
 _warned_async: "weakref.WeakSet[Any]" = weakref.WeakSet()
 
 

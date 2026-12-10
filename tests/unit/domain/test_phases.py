@@ -63,14 +63,24 @@ class TestNotifyPhase:
     def test_an_async_callback_is_warned_about_once(self) -> None:
         """Every poll fires an event, so a second one is closed without a warning."""
 
-        async def record(event: str, at: float) -> None:
+        async def pending() -> None:
             """Never runs."""
+
+        coroutines = [pending(), pending()]
+        returned = iter(coroutines)
+
+        def record(event: str, at: float) -> Any:
+            """Hand back the next coroutine, as an ``async def`` callback would."""
+            return next(returned)
 
         with patch.object(phases, "logger") as logger:
             notify_phase(record, phases.PHASE_POLL_EMPTY)
             notify_phase(record, phases.PHASE_POLL_EMPTY)
 
         logger.warning.assert_called_once()
+        assert [inspect.getcoroutinestate(c) for c in coroutines] == [
+            inspect.CORO_CLOSED
+        ] * 2
 
     def test_an_async_method_is_warned_about_once(self) -> None:
         """A bound method is a new object on each access, and still warns once."""
