@@ -5722,7 +5722,7 @@ class TestOnPhase:
     async def test_on_phase_on_402_resend(
         self, service: MarketplaceService, watcher_cls: MagicMock
     ) -> None:
-        """An auto-deposit and its retried POST fall inside one ``posted``."""
+        """The 402 and the retry after the auto-deposit each report ``posted``."""
         watcher_cls.post.side_effect = [
             _mock_http_response(402, {"required": "100", "currentBalance": "0"}),
             _mock_http_response(200),
@@ -5735,7 +5735,7 @@ class TestOnPhase:
             )
 
         assert watcher_cls.post.call_count == 2
-        assert events == ["request_id", "posted"]
+        assert events == ["request_id", "posted", "posted"]
 
     @pytest.mark.asyncio
     async def test_on_phase_on_sequential_resend(
@@ -5756,6 +5756,22 @@ class TestOnPhase:
         )
 
         assert events == ["request_id", "posted", "request_id", "posted"]
+
+    @pytest.mark.asyncio
+    async def test_on_phase_request_id_only_once_signed(
+        self, service: MarketplaceService, watcher_cls: MagicMock
+    ) -> None:
+        """A request whose signing fails reports nothing."""
+        events, on_phase = self._recorder()
+
+        with patch.object(
+            service, "_sign_request_digest", side_effect=ValueError("signer down")
+        ):
+            with pytest.raises(ValueError, match="signer down"):
+                await _send_offchain(service, _nonce_contract(5), on_phase=on_phase)
+
+        assert events == []
+        watcher_cls.post.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_on_phase_not_posted_on_transport_error(
@@ -5818,15 +5834,19 @@ class TestOnPhase:
         self,
         _payment_factory: MagicMock,
         _push: MagicMock,
-        _receipt: MagicMock,
+        receipt: MagicMock,
         _request_ids: MagicMock,
         onchain_watcher_cls: MagicMock,
     ) -> None:
-        """On-chain, ``posted`` is the transaction sent, and the watcher gets the callback."""
+        """On-chain, ``posted`` is the transaction sent, before its receipt, per request."""
         service = _build_offchain_service()
         service.tool_manager = MagicMock()
         onchain_watcher_cls.return_value.watch = AsyncMock(return_value={})
         events, on_phase = self._recorder()
+        at_receipt: List[List[str]] = []
+        receipt.side_effect = lambda *a, **k: (
+            at_receipt.append(list(events)) or {"status": 1, "blockNumber": 7}
+        )
 
         with (
             patch.object(service, "marketplace_contract", return_value=MagicMock()),
@@ -5838,7 +5858,10 @@ class TestOnPhase:
             patch.object(service, "_validate_tools"),
             patch.object(service, "_send_marketplace_request", return_value="0xtx"),
         ):
-            await service.send_request(prompts=("p",), tools=("t",), on_phase=on_phase)
+            await service.send_request(
+                prompts=("p", "q"), tools=("t", "t"), on_phase=on_phase
+            )
 
-        assert events == ["posted"]
+        assert at_receipt == [["posted", "posted"]]
+        assert events == ["posted", "posted"]
         assert onchain_watcher_cls.call_args.kwargs["on_phase"] is on_phase

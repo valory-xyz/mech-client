@@ -28,8 +28,10 @@ logger = logging.getLogger(__name__)
 # Called with the event name and ``time.monotonic()`` in seconds.
 OnPhase = Callable[[str, float], None]
 
-# In the order a request reaches them; each fires once per request id, except
-# ``poll_empty``, which fires for every poll that found nothing.
+# In the order a request reaches them, once per request id, except: ``poll_empty``
+# fires for every poll that found nothing, ``posted`` for every POST that returned
+# (a 402 and its retry after the auto-deposit are two), and an on-chain request
+# reports no ``request_id``. ``posted`` on-chain is the transaction sent.
 PHASE_REQUEST_ID = "request_id"
 PHASE_POSTED = "posted"
 PHASE_POLL_EMPTY = "poll_empty"
@@ -39,7 +41,7 @@ PHASE_RESULT_FETCHED = "result_fetched"
 
 def notify_phase(on_phase: Optional[OnPhase], event: str) -> None:
     """
-    Report a phase event, never letting the callback fail or delay the request.
+    Report a phase event; an exception from the callback never reaches the request.
 
     :param on_phase: The caller's callback, or None
     :param event: One of the ``PHASE_*`` names

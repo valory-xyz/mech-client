@@ -125,8 +125,7 @@ class OffchainDeliveryWatcher(
         # Retrying matters most for the ordinary case — a pinned file that
         # 404s until the gateway catches up — not just for unexpected errors.
         pending_files: Dict[str, Tuple[str, Optional[int]]] = {}
-        # Requests whose answer was seen, so a result-file retry re-polling
-        # them reports no second ``poll_answered``.
+        # A result-file retry re-polls these; it reports no second poll_answered.
         answered: Set[str] = set()
         prev_count = -1
         start_time = time.time()

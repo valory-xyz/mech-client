@@ -143,6 +143,9 @@ class OnchainDeliveryWatcher(DeliveryWatcher):
                 request_id=request_id, data=data, url=url
             )
             self._phase(PHASE_RESULT_FETCHED)
+        # Delivered, but its Deliver event was not found in time: given up on.
+        for _ in set(request_id_to_mech) - set(urls):
+            self._phase(PHASE_RESULT_FETCHED)
         return results
 
     async def _wait_for_marketplace_delivery(

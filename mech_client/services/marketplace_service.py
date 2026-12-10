@@ -733,14 +733,9 @@ class MarketplaceService(
             refused (:class:`OffchainTopUpFailed`) before that deposit is
             sent. ``None`` sets no cap; each auto-deposit keeps its
             ``_MAX_AUTO_DEPOSIT_RATIO`` bound either way.
-        :param on_phase: Called with each phase event and ``time.monotonic()``,
-            per request: ``request_id`` once it is signed (off-chain only),
-            ``posted`` once the POST returned, whatever its status, or the
-            on-chain transaction was sent, then the delivery watcher's
-            ``poll_empty``, ``poll_answered`` and ``result_fetched``. An
-            auto-deposit after a 402 and its retried POST fall before
-            ``posted``. If it raises, the error is logged at debug and the
-            request carries on.
+        :param on_phase: Called with each phase event of each request, see
+            :mod:`mech_client.domain.phases`. Off-chain, an auto-deposit
+            after a 402 falls between that POST's ``posted`` and the retry's.
         :return: A :class:`RequestResult` with ``tx_hash`` and ``receipt``
             (both ``None`` on the offchain path, which has no transaction),
             ``request_ids``, and ``deliveries`` mapping each request ID to a
@@ -947,7 +942,8 @@ class MarketplaceService(
             response_timeout=response_timeout,
             use_prepaid=use_prepaid,
         )
-        notify_phase(on_phase, PHASE_POSTED)
+        for _ in data_hashes:
+            notify_phase(on_phase, PHASE_POSTED)
         tx_url = self.mech_config.transaction_url.format(transaction_digest=tx_hash)
         logger.info(f"Transaction submitted: {tx_url}")
 
@@ -1259,9 +1255,9 @@ class MarketplaceService(
                         auto_deposit,
                         max_delivery_rate,
                         deposit_budget=deposit_budget,
+                        on_phase=on_phase,
                     )
                 except _MechRefusal as e:
-                    notify_phase(on_phase, PHASE_POSTED)
                     raise self._rejection(
                         e.response,
                         request_id_hex,
@@ -1271,7 +1267,6 @@ class MarketplaceService(
                         e.deposited,
                     ) from e
                 except _TopUpFailure as e:
-                    notify_phase(on_phase, PHASE_POSTED)
                     raise OffchainTopUpFailed(
                         str(e) + _accepted_note(request_ids_hex, request_nonces),
                         request_id=request_id_hex,
@@ -1288,7 +1283,6 @@ class MarketplaceService(
                         f"see the log or the chained cause."
                         + _accepted_note(request_ids_hex, request_nonces)
                     ) from e
-                notify_phase(on_phase, PHASE_POSTED)
                 if (
                     nonce_mode == NONCE_MODE_SEQUENTIAL
                     or not self._explicit_nonce_refused(response)
@@ -1695,6 +1689,7 @@ class MarketplaceService(
         max_delivery_rate: int,
         *,
         deposit_budget: Optional[_DepositBudget] = None,
+        on_phase: Optional[OnPhase] = None,
     ) -> requests.Response:
         """POST an offchain request, handling a structured HTTP 402.
 
@@ -1716,6 +1711,8 @@ class MarketplaceService(
         :param deposit_budget: what the call's deposits may still move, shared
             by every request of one ``send_request`` call; ``None`` leaves only
             the ratio bound.
+        :param on_phase: told ``posted`` as each POST returns, so the
+            auto-deposit falls between the 402's and the retry's.
         :return: the (possibly retried) HTTP response.
         :raises _MechRefusal: on a 402 when auto-deposit is disabled, when
             it asks for more than the signed cap, on a non-positive shortfall
@@ -1724,6 +1721,7 @@ class MarketplaceService(
         :raises _TopUpFailure: if the auto-deposit fails on the requester's side.
         """
         response = self._do_offchain_post(url, payload)
+        notify_phase(on_phase, PHASE_POSTED)
         if response.status_code == HTTP_PAYMENT_REQUIRED:
             challenge = self._parse_402_challenge(response)
             if not auto_deposit:
@@ -1771,6 +1769,7 @@ class MarketplaceService(
             except ValueError as e:
                 raise _TopUpFailure(redacted(str(e), limit=None)) from e
             response = self._do_offchain_post(url, payload)
+            notify_phase(on_phase, PHASE_POSTED)
             if response.status_code == HTTP_PAYMENT_REQUIRED:
                 # The deposit tx already confirmed (DepositService waits for
                 # receipt), so silently returning the second 402 would surface
