@@ -51,6 +51,12 @@ from mech_client.domain.delivery import (
 )
 from mech_client.domain.operator import read_expected_costs
 from mech_client.domain.payment import PaymentStrategyFactory
+from mech_client.domain.phases import (
+    OnPhase,
+    PHASE_POSTED,
+    PHASE_REQUEST_ID,
+    notify_phase,
+)
 from mech_client.domain.payment.addresses import DEPOSIT_PAYMENT_TYPES
 from mech_client.domain.request_id import explicit_request_digest, request_digest
 from mech_client.domain.signing import Signer
@@ -670,6 +676,7 @@ class MarketplaceService(
         nonces: Optional[Sequence[int]] = None,
         on_request_id: Optional[Callable[[bytes, int], None]] = None,
         max_price: Optional[int] = None,
+        on_phase: Optional[OnPhase] = None,
     ) -> RequestResult:
         """
         Send marketplace request(s) to mech(s).
@@ -726,6 +733,14 @@ class MarketplaceService(
             refused (:class:`OffchainTopUpFailed`) before that deposit is
             sent. ``None`` sets no cap; each auto-deposit keeps its
             ``_MAX_AUTO_DEPOSIT_RATIO`` bound either way.
+        :param on_phase: Called with each phase event and ``time.monotonic()``,
+            per request: ``request_id`` once it is signed (off-chain only),
+            ``posted`` once the POST returned, whatever its status, or the
+            on-chain transaction was sent, then the delivery watcher's
+            ``poll_empty``, ``poll_answered`` and ``result_fetched``. An
+            auto-deposit after a 402 and its retried POST fall before
+            ``posted``. If it raises, the error is logged at debug and the
+            request carries on.
         :return: A :class:`RequestResult` with ``tx_hash`` and ``receipt``
             (both ``None`` on the offchain path, which has no transaction),
             ``request_ids``, and ``deliveries`` mapping each request ID to a
@@ -853,6 +868,7 @@ class MarketplaceService(
                 on_request_id=on_request_id,
                 max_price=max_price,
                 fallback_rate=advertised_max if max_cost is None else None,
+                on_phase=on_phase,
             )
 
         # On-chain flow
@@ -931,6 +947,7 @@ class MarketplaceService(
             response_timeout=response_timeout,
             use_prepaid=use_prepaid,
         )
+        notify_phase(on_phase, PHASE_POSTED)
         tx_url = self.mech_config.transaction_url.format(transaction_digest=tx_hash)
         logger.info(f"Transaction submitted: {tx_url}")
 
@@ -950,7 +967,9 @@ class MarketplaceService(
 
         # Watch for on-chain delivery (scan from tx block to catch all Deliver events)
         logger.info("Waiting for mech delivery...")
-        watcher = OnchainDeliveryWatcher(marketplace_contract, self.ledger_api, timeout)
+        watcher = OnchainDeliveryWatcher(
+            marketplace_contract, self.ledger_api, timeout, on_phase=on_phase
+        )
         tx_block = receipt.get("blockNumber")
         results = await watcher.watch(request_ids, from_block=tx_block)
 
@@ -1070,6 +1089,7 @@ class MarketplaceService(
         on_request_id: Optional[Callable[[bytes, int], None]] = None,
         max_price: Optional[int] = None,
         fallback_rate: Optional[int] = None,
+        on_phase: Optional[OnPhase] = None,
     ) -> OffchainRequestResult:
         """
         Send offchain request to mech HTTP endpoint.
@@ -1101,6 +1121,7 @@ class MarketplaceService(
             derived rather than passed as ``max_cost``. A Mech that turns away
             explicit nonces has pricing off and charges the full signed cap,
             so the sequential resend signs the lower of the two.
+        :param on_phase: Phase callback (see ``send_request``)
         :return: Dictionary with request results
         """
         logger.info("Sending offchain mech marketplace request...")
@@ -1210,6 +1231,7 @@ class MarketplaceService(
                 # SafeMessage-wrapped hash to be signed; plain ecrecover
                 # (client mode) requires the raw digest.
                 signature = self._sign_request_digest(sender, request_id_bytes)
+                notify_phase(on_phase, PHASE_REQUEST_ID)
 
                 # A sequential payload carries no ``nonce_mode`` and is the
                 # payload every mech has always accepted.
@@ -1239,6 +1261,7 @@ class MarketplaceService(
                         deposit_budget=deposit_budget,
                     )
                 except _MechRefusal as e:
+                    notify_phase(on_phase, PHASE_POSTED)
                     raise self._rejection(
                         e.response,
                         request_id_hex,
@@ -1248,6 +1271,7 @@ class MarketplaceService(
                         e.deposited,
                     ) from e
                 except _TopUpFailure as e:
+                    notify_phase(on_phase, PHASE_POSTED)
                     raise OffchainTopUpFailed(
                         str(e) + _accepted_note(request_ids_hex, request_nonces),
                         request_id=request_id_hex,
@@ -1264,6 +1288,7 @@ class MarketplaceService(
                         f"see the log or the chained cause."
                         + _accepted_note(request_ids_hex, request_nonces)
                     ) from e
+                notify_phase(on_phase, PHASE_POSTED)
                 if (
                     nonce_mode == NONCE_MODE_SEQUENTIAL
                     or not self._explicit_nonce_refused(response)
@@ -1308,7 +1333,7 @@ class MarketplaceService(
 
         # Watch for offchain delivery
         logger.info("Waiting for offchain mech marketplace deliver...")
-        watcher = OffchainDeliveryWatcher(mech_offchain_url, timeout)
+        watcher = OffchainDeliveryWatcher(mech_offchain_url, timeout, on_phase=on_phase)
         results = await watcher.watch(request_ids_hex)
 
         return {

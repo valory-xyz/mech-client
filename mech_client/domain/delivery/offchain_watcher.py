@@ -22,7 +22,7 @@
 import asyncio
 import logging
 import time
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 import requests
 from mech_client.domain.delivery.base import DeliveryWatcher
@@ -32,6 +32,12 @@ from mech_client.domain.delivery.models import (
     FAULT_CLIENT,
     FAULT_MECH,
     RunFailure,
+)
+from mech_client.domain.phases import (
+    OnPhase,
+    PHASE_POLL_ANSWERED,
+    PHASE_POLL_EMPTY,
+    PHASE_RESULT_FETCHED,
 )
 from mech_client.infrastructure.ipfs.result_file import (
     build_result_file_url,
@@ -82,14 +88,21 @@ class OffchainDeliveryWatcher(
     for given request IDs.
     """
 
-    def __init__(self, mech_offchain_url: str, timeout: float):
+    def __init__(
+        self,
+        mech_offchain_url: str,
+        timeout: float,
+        on_phase: Optional[OnPhase] = None,
+    ):
         """
         Initialize offchain delivery watcher.
 
         :param mech_offchain_url: Base URL of the offchain mech
         :param timeout: Maximum time to wait for delivery (seconds)
+        :param on_phase: Called with each poll and result-file event, see
+            :mod:`mech_client.domain.phases`
         """
-        super().__init__(timeout)
+        super().__init__(timeout, on_phase)
         self.mech_offchain_url = mech_offchain_url.rstrip("/")
         self.deliver_url = f"{self.mech_offchain_url}/{OFFCHAIN_DELIVER_ENDPOINT}"
 
@@ -112,6 +125,9 @@ class OffchainDeliveryWatcher(
         # Retrying matters most for the ordinary case — a pinned file that
         # 404s until the gateway catches up — not just for unexpected errors.
         pending_files: Dict[str, Tuple[str, Optional[int]]] = {}
+        # Requests whose answer was seen, so a result-file retry re-polling
+        # them reports no second ``poll_answered``.
+        answered: Set[str] = set()
         prev_count = -1
         start_time = time.time()
 
@@ -135,7 +151,12 @@ class OffchainDeliveryWatcher(
                 try:
                     response = await self._fetch_offchain_data(request_id_int)
                     if not response:
+                        if request_id not in answered:
+                            self._phase(PHASE_POLL_EMPTY)
                         continue
+                    if request_id not in answered:
+                        answered.add(request_id)
+                        self._phase(PHASE_POLL_ANSWERED)
 
                     charged = self._charged_rate(response, request_id_int)
                     failure = self._run_failure(response)
@@ -153,6 +174,7 @@ class OffchainDeliveryWatcher(
                             actual_delivery_rate=charged,
                             failure=failure,
                         )
+                        self._phase(PHASE_RESULT_FETCHED)
                         continue
                     url = self._result_file_url(response, request_id_int)
                     if url is None:
@@ -162,6 +184,7 @@ class OffchainDeliveryWatcher(
                             data=response,
                             actual_delivery_rate=charged,
                         )
+                        self._phase(PHASE_RESULT_FETCHED)
                     else:
                         pending_files[request_id] = (url, charged)
                         # Off the event loop: a gateway round-trip here would
@@ -184,6 +207,7 @@ class OffchainDeliveryWatcher(
                             url=url,
                             actual_delivery_rate=charged,
                         )
+                        self._phase(PHASE_RESULT_FETCHED)
                     logger.info(
                         f"Received offchain response for request {request_id_int}"
                     )
@@ -223,6 +247,7 @@ class OffchainDeliveryWatcher(
             results[request_id] = DeliveryResult(
                 request_id=request_id, data=None, url=url, actual_delivery_rate=charged
             )
+            self._phase(PHASE_RESULT_FETCHED)
 
         return results
 

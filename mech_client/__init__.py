@@ -54,6 +54,16 @@ from mech_client.domain.operator import read_expected_costs
 # Payment addresses
 from mech_client.domain.payment.addresses import balance_tracker, payment_token
 
+# Phase timing
+from mech_client.domain.phases import (
+    OnPhase,
+    PHASE_POLL_ANSWERED,
+    PHASE_POLL_EMPTY,
+    PHASE_POSTED,
+    PHASE_REQUEST_ID,
+    PHASE_RESULT_FETCHED,
+)
+
 # Request id
 from mech_client.domain.request_id import request_digest
 
@@ -178,6 +188,13 @@ __all__ = [
     "outcome_of",
     "send_with_nonce",
     "PreSignHook",
+    # Phase timing
+    "OnPhase",
+    "PHASE_REQUEST_ID",
+    "PHASE_POSTED",
+    "PHASE_POLL_EMPTY",
+    "PHASE_POLL_ANSWERED",
+    "PHASE_RESULT_FETCHED",
     # Tools and off-chain capability
     "ToolManager",
     "MetadataRead",
