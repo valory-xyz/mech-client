@@ -666,6 +666,20 @@ The allocator's lock covers whatever `send` does, so `send` should only send. `s
 - `payment_token(payment_type, chain)` names the token a mech is paid in (`None` for native), and `balance_tracker(chain, payment_type)` the tracker a prepaid top-up pays (`None` for NVM subscriptions). Both use the chain id payments use, `MECHX_LEDGER_CHAIN_ID` included, and raise `ValueError` for an unknown chain or a token or tracker not deployed on it.
 - `MarketplaceService`, `DepositService`, `SubscriptionService`, `ToolService` and `ToolManager` take `rpc_url=...` (a blank one is refused), so a process can talk to several chains without setting the process-wide `MECHX_CHAIN_RPC`. Left out, the RPC comes from `MECHX_CHAIN_RPC`, then the operate config (agent mode), then the default.
 
+### The phase callback
+
+`send_request(..., on_phase=cb)`, `OffchainDeliveryWatcher(..., on_phase=cb)` and `OnchainDeliveryWatcher(..., on_phase=cb)` take an optional `OnPhase`: `cb(event, monotonic_seconds)`, called with each event of a request and the `time.monotonic()` it happened at, so you can time each phase. Left out, nothing changes. The events, exported as `PHASE_*` from `mech_client`, in the order a request reaches them:
+
+| Event | Means |
+|---|---|
+| `request_id` | the request id was signed (off-chain only) |
+| `posted` | a POST returned, whatever its status; on-chain, the transaction was sent |
+| `poll_empty` | a delivery poll came back with no answer yet |
+| `poll_answered` | a delivery poll came back with the answer |
+| `result_fetched` | the result was read, or given up on |
+
+Which events fire more than once, and when, is stated in `mech_client/domain/phases.py`. The callback must be synchronous: an `async def` one is never run, and a warning says so. One that raises is logged at debug and ignored, so it never fails the request. Passing a callback never changes timing, retries or return values.
+
 ### Offchain capability and chat
 
 `ToolManager.read_tools_metadata(service_id)` returns `MetadataRead(document, error)` and never raises for an unreadable document (a gateway error status, or a chain with no metadata contract, is a cause too; causes are redacted). A `MetadataRead` holds exactly one of the two (`MetadataRead.ok(document)`, `MetadataRead.failed(error)`). `offchain_blocker(read)` gives a short reason, naming the cause, why a mech cannot take offchain requests, or `None`.
