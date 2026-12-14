@@ -673,10 +673,10 @@ The allocator's lock covers whatever `send` does, so `send` should only send. `s
 | Event | Means |
 |---|---|
 | `request_id` | the request id was signed |
-| `posted` | the request was sent |
+| `posted` | the POST returned, whatever its status (on-chain: the transaction was sent) |
 | `poll_empty` | a delivery poll came back with no answer yet |
 | `poll_answered` | a delivery poll came back with the answer |
-| `result_fetched` | the result was read |
+| `result_fetched` | the result was read, or given up on unread (its `DeliveryResult` then has no data; on-chain, the request has none) |
 
 Which events fire for which flow, which fire more than once, and when, is stated in `mech_client/domain/phases.py`. The callback must be synchronous: an `async def` one is never run, and a warning says so. One that raises is logged at debug and ignored, so it never fails the request. The callback runs inline on the request's path, so keep it fast; it never changes retries or return values.
 
