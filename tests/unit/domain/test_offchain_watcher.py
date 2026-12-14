@@ -20,7 +20,7 @@
 """Tests for offchain delivery watcher."""
 
 import logging
-from typing import Any, Iterator, List
+from typing import Any, Iterator, List, Tuple
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -931,6 +931,15 @@ def _poll(*bodies: Any) -> List[MagicMock]:
     return [_envelope_response(body) for body in bodies]
 
 
+def _failed_poll_logs(logger: MagicMock) -> List[Tuple[int, str]]:
+    """The ``(level, message)`` of each failed-poll line logged through ``logger.log``."""
+    return [
+        (level, fmt % tuple(args))
+        for (level, fmt, *args), _ in logger.log.call_args_list
+        if fmt.startswith("Delivery poll")
+    ]
+
+
 class TestOffchainWatcherPhases:
     """The off-chain watcher reports each poll and the result-file read."""
 
@@ -1101,11 +1110,7 @@ class TestOffchainWatcherPhases:
         with patch.object(offchain_watcher, "logger") as logger:
             await OffchainDeliveryWatcher("https://m", 60.0).watch(["0x1a", "0x1b"])
 
-        failed = [
-            (level, fmt % tuple(args))
-            for (level, fmt, *args), _ in logger.log.call_args_list
-            if fmt.startswith("Delivery poll")
-        ]
+        failed = _failed_poll_logs(logger)
         cause = "ConnectionError: refused: https://m/..."
         assert failed == [
             (logging.INFO, f"Delivery poll for request 26 failed: {cause}"),
@@ -1136,11 +1141,7 @@ class TestOffchainWatcherPhases:
             await watcher.watch(["0x1a"])
             await watcher.watch(["0x1a"])
 
-        failed = [
-            (level, fmt % tuple(args))
-            for (level, fmt, *args), _ in logger.log.call_args_list
-            if fmt.startswith("Delivery poll")
-        ]
+        failed = _failed_poll_logs(logger)
         message = "Delivery poll for request 26 failed: ConnectionError: refused"
         assert failed == [(logging.INFO, message), (logging.INFO, message)]
 
