@@ -19,6 +19,7 @@
 
 """Tests for offchain delivery watcher."""
 
+import logging
 from typing import Any, Iterator, List
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -666,7 +667,7 @@ class TestOffchainDeliveryWatcherFetchData:
         # Fetch data
         data = await watcher._fetch_offchain_data("123")  # pylint: disable=protected-access
 
-        assert data is offchain_watcher._PollFailed.FAILED  # pylint: disable=protected-access
+        assert data == offchain_watcher._PollFailed("HTTPError: 404 Not Found")  # pylint: disable=protected-access
 
     @pytest.mark.anyio
     @patch("mech_client.domain.delivery.offchain_watcher.requests.get")
@@ -685,7 +686,7 @@ class TestOffchainDeliveryWatcherFetchData:
         # Fetch data
         data = await watcher._fetch_offchain_data("123")  # pylint: disable=protected-access
 
-        assert data is offchain_watcher._PollFailed.FAILED  # pylint: disable=protected-access
+        assert data == offchain_watcher._PollFailed("Timeout: Request timeout")  # pylint: disable=protected-access
 
     @pytest.mark.anyio
     @patch("mech_client.domain.delivery.offchain_watcher.requests.get")
@@ -706,12 +707,14 @@ class TestOffchainDeliveryWatcherFetchData:
         # Fetch data
         data = await watcher._fetch_offchain_data("123")  # pylint: disable=protected-access
 
-        assert data is offchain_watcher._PollFailed.FAILED  # pylint: disable=protected-access
+        assert data == offchain_watcher._PollFailed("ConnectionError: Connection refused")  # pylint: disable=protected-access
 
     @pytest.mark.anyio
     @patch("mech_client.domain.delivery.offchain_watcher.requests.get")
-    async def test_a_failed_poll_is_logged_redacted(self, mock_get: MagicMock) -> None:
-        """A failed poll leaves a debug line naming the request, with no URL path or key."""
+    async def test_a_failed_poll_carries_its_cause_redacted(
+        self, mock_get: MagicMock
+    ) -> None:
+        """A failed poll's cause has no URL path or key."""
         mock_get.side_effect = requests.exceptions.ConnectionError(
             "refused: https://mech.example.com/fetch_offchain_info?key=secret"
         )
@@ -719,12 +722,9 @@ class TestOffchainDeliveryWatcherFetchData:
             mech_offchain_url="https://mech.example.com", timeout=60.0
         )
 
-        with patch.object(offchain_watcher, "logger") as logger:
-            await watcher._fetch_offchain_data("123")  # pylint: disable=protected-access
+        data = await watcher._fetch_offchain_data("123")  # pylint: disable=protected-access
 
-        fmt, request_id, cause = logger.debug.call_args.args
-        assert fmt % (request_id, cause) == (
-            "Delivery poll for request 123 failed: "
+        assert data == offchain_watcher._PollFailed(  # pylint: disable=protected-access
             "ConnectionError: refused: https://mech.example.com/..."
         )
 
@@ -1077,6 +1077,44 @@ class TestOffchainWatcherPhases:
         )
 
         assert events == ["poll_empty", "poll_empty"]
+
+    @pytest.mark.anyio
+    @patch(f"{WATCHER}.asyncio.sleep", new_callable=AsyncMock)
+    @patch(f"{WATCHER}.fetch_result_file", return_value={"result": "x"})
+    @patch(f"{WATCHER}.requests")
+    async def test_a_request_s_first_failed_poll_logs_at_info(
+        self,
+        mock_requests: MagicMock,
+        _fetch: MagicMock,
+        _sleep: AsyncMock,
+    ) -> None:
+        """Each request's first failed poll in a watch is at info, the rest at debug."""
+        refused = requests.exceptions.ConnectionError(
+            "refused: https://m/fetch_offchain_info?key=secret"
+        )
+        answer = _poll({"task_result": RESULT_FILE_HASH})
+        # cycle 1: both fail; cycle 2: both fail; cycle 3: both answer
+        mock_requests.get.side_effect = [refused] * 4 + [*answer, *_poll(
+            {"task_result": RESULT_FILE_HASH}
+        )]
+        mock_requests.exceptions.RequestException = (
+            requests.exceptions.RequestException
+        )
+        with patch.object(offchain_watcher, "logger") as logger:
+            await OffchainDeliveryWatcher("https://m", 60.0).watch(["0x1a", "0x1b"])
+
+        failed = [
+            (level, fmt % tuple(args))
+            for (level, fmt, *args), _ in logger.log.call_args_list
+            if fmt.startswith("Delivery poll")
+        ]
+        cause = "ConnectionError: refused: https://m/..."
+        assert failed == [
+            (logging.INFO, f"Delivery poll for request 26 failed: {cause}"),
+            (logging.INFO, f"Delivery poll for request 27 failed: {cause}"),
+            (logging.DEBUG, f"Delivery poll for request 26 failed: {cause}"),
+            (logging.DEBUG, f"Delivery poll for request 27 failed: {cause}"),
+        ]
 
     @pytest.mark.anyio
     @patch(f"{WATCHER}.asyncio.sleep", new_callable=AsyncMock)

@@ -20,9 +20,9 @@
 """Offchain delivery watcher for polling offchain mech endpoints."""
 
 import asyncio
-import enum
 import logging
 import time
+from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Set, Tuple, Union
 
 import requests
@@ -65,10 +65,11 @@ FAILED_STATUS = "failed"
 DELIVERY_HASH_BYTES = 32
 
 
-class _PollFailed(enum.Enum):
+@dataclass(frozen=True)
+class _PollFailed:
     """A poll whose HTTP request raised, as opposed to one the mech has not answered yet."""
 
-    FAILED = enum.auto()
+    cause: str
 
 
 def _is_delivery_hash(value: str) -> bool:
@@ -135,6 +136,8 @@ class OffchainDeliveryWatcher(
         pending_files: Dict[str, Tuple[str, Optional[int]]] = {}
         # A result-file retry re-polls these; the re-poll reports no poll event.
         answered: Set[str] = set()
+        # callers usually log at info: the first failure per request shows there
+        failed_polls: Set[str] = set()
         prev_count = -1
         start_time = time.time()
 
@@ -157,8 +160,19 @@ class OffchainDeliveryWatcher(
 
                 try:
                     response = await self._fetch_offchain_data(request_id_int)
-                    if response is _PollFailed.FAILED:
+                    if isinstance(response, _PollFailed):
                         # not a poll with nothing: it says nothing of the delivery
+                        logger.log(
+                            (
+                                logging.DEBUG
+                                if request_id in failed_polls
+                                else logging.INFO
+                            ),
+                            "Delivery poll for request %s failed: %s",
+                            request_id_int,
+                            response.cause,
+                        )
+                        failed_polls.add(request_id)
                         continue
                     if not response:
                         if request_id not in answered:
@@ -349,7 +363,8 @@ class OffchainDeliveryWatcher(
 
         :param request_id: Request ID (as integer string)
         :return: Response data if available, None if the mech has not
-            answered, ``_PollFailed.FAILED`` if the request itself failed
+            answered, a ``_PollFailed`` with its redacted cause if the request
+            itself failed
         """
         try:
             # Make synchronous request in async context
@@ -369,9 +384,6 @@ class OffchainDeliveryWatcher(
 
         except requests.exceptions.RequestException as e:
             # the next cycle retries it
-            logger.debug(
-                "Delivery poll for request %s failed: %s", request_id, redacted_cause(e)
-            )
-            return _PollFailed.FAILED
+            return _PollFailed(redacted_cause(e))
 
         return None
