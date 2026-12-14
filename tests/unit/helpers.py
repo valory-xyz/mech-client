@@ -56,7 +56,7 @@ def create_mock_signer(
 
 
 def phase_recorder() -> Tuple[List[str], Callable[[str, float], None]]:
-    """An ``on_phase`` callback recording event names, and the list it records into."""
+    """The list an ``on_phase`` callback records event names into, and the callback."""
     events: List[str] = []
     return events, lambda event, at: events.append(event)
 
