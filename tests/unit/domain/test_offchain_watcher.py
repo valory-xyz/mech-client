@@ -1092,11 +1092,9 @@ class TestOffchainWatcherPhases:
         refused = requests.exceptions.ConnectionError(
             "refused: https://m/fetch_offchain_info?key=secret"
         )
-        answer = _poll({"task_result": RESULT_FILE_HASH})
+        answer = {"task_result": RESULT_FILE_HASH}
         # cycle 1: both fail; cycle 2: both fail; cycle 3: both answer
-        mock_requests.get.side_effect = [refused] * 4 + [*answer, *_poll(
-            {"task_result": RESULT_FILE_HASH}
-        )]
+        mock_requests.get.side_effect = [refused] * 4 + _poll(answer, answer)
         mock_requests.exceptions.RequestException = (
             requests.exceptions.RequestException
         )
@@ -1115,6 +1113,36 @@ class TestOffchainWatcherPhases:
             (logging.DEBUG, f"Delivery poll for request 26 failed: {cause}"),
             (logging.DEBUG, f"Delivery poll for request 27 failed: {cause}"),
         ]
+
+    @pytest.mark.anyio
+    @patch(f"{WATCHER}.asyncio.sleep", new_callable=AsyncMock)
+    @patch(f"{WATCHER}.fetch_result_file", return_value={"result": "x"})
+    @patch(f"{WATCHER}.requests")
+    async def test_each_watch_logs_a_request_s_first_failed_poll_at_info(
+        self,
+        mock_requests: MagicMock,
+        _fetch: MagicMock,
+        _sleep: AsyncMock,
+    ) -> None:
+        """A second watch on the same watcher logs its first failure at info again."""
+        refused = requests.exceptions.ConnectionError("refused")
+        answer = {"task_result": RESULT_FILE_HASH}
+        mock_requests.get.side_effect = [refused, *_poll(answer)] * 2
+        mock_requests.exceptions.RequestException = (
+            requests.exceptions.RequestException
+        )
+        watcher = OffchainDeliveryWatcher("https://m", 60.0)
+        with patch.object(offchain_watcher, "logger") as logger:
+            await watcher.watch(["0x1a"])
+            await watcher.watch(["0x1a"])
+
+        failed = [
+            (level, fmt % tuple(args))
+            for (level, fmt, *args), _ in logger.log.call_args_list
+            if fmt.startswith("Delivery poll")
+        ]
+        message = "Delivery poll for request 26 failed: ConnectionError: refused"
+        assert failed == [(logging.INFO, message), (logging.INFO, message)]
 
     @pytest.mark.anyio
     @patch(f"{WATCHER}.asyncio.sleep", new_callable=AsyncMock)
