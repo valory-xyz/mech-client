@@ -15,7 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### 🔧 Changed
 
-- `OffchainDeliveryWatcher` logs a request's first failed delivery poll in a watch at info, with its redacted cause; later failures of the same request stay at debug. A mech host that fails every poll now shows in a log run at info.
+- `OffchainDeliveryWatcher` now logs failed delivery polls, which were silent before: a request's first failed poll in a watch at info, with its redacted cause, and later ones at debug. A mech host that fails every poll now shows in a log run at info.
 
 ## [0.28.0] - 2026-12-03
 
