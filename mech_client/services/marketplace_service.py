@@ -52,6 +52,12 @@ from mech_client.domain.delivery import (
 from mech_client.domain.operator import read_expected_costs
 from mech_client.domain.payment import PaymentStrategyFactory
 from mech_client.domain.payment.addresses import DEPOSIT_PAYMENT_TYPES
+from mech_client.domain.phases import (
+    OnPhase,
+    PHASE_POSTED,
+    PHASE_REQUEST_ID,
+    notify_phase,
+)
 from mech_client.domain.request_id import explicit_request_digest, request_digest
 from mech_client.domain.signing import Signer
 from mech_client.domain.tools import ToolManager
@@ -670,6 +676,7 @@ class MarketplaceService(
         nonces: Optional[Sequence[int]] = None,
         on_request_id: Optional[Callable[[bytes, int], None]] = None,
         max_price: Optional[int] = None,
+        on_phase: Optional[OnPhase] = None,
     ) -> RequestResult:
         """
         Send marketplace request(s) to mech(s).
@@ -726,6 +733,7 @@ class MarketplaceService(
             refused (:class:`OffchainTopUpFailed`) before that deposit is
             sent. ``None`` sets no cap; each auto-deposit keeps its
             ``_MAX_AUTO_DEPOSIT_RATIO`` bound either way.
+        :param on_phase: Phase callback, see :mod:`mech_client.domain.phases`.
         :return: A :class:`RequestResult` with ``tx_hash`` and ``receipt``
             (both ``None`` on the offchain path, which has no transaction),
             ``request_ids``, and ``deliveries`` mapping each request ID to a
@@ -853,6 +861,7 @@ class MarketplaceService(
                 on_request_id=on_request_id,
                 max_price=max_price,
                 fallback_rate=advertised_max if max_cost is None else None,
+                on_phase=on_phase,
             )
 
         # On-chain flow
@@ -931,6 +940,8 @@ class MarketplaceService(
             response_timeout=response_timeout,
             use_prepaid=use_prepaid,
         )
+        for _ in data_hashes:
+            notify_phase(on_phase, PHASE_POSTED)
         tx_url = self.mech_config.transaction_url.format(transaction_digest=tx_hash)
         logger.info(f"Transaction submitted: {tx_url}")
 
@@ -950,7 +961,9 @@ class MarketplaceService(
 
         # Watch for on-chain delivery (scan from tx block to catch all Deliver events)
         logger.info("Waiting for mech delivery...")
-        watcher = OnchainDeliveryWatcher(marketplace_contract, self.ledger_api, timeout)
+        watcher = OnchainDeliveryWatcher(
+            marketplace_contract, self.ledger_api, timeout, on_phase=on_phase
+        )
         tx_block = receipt.get("blockNumber")
         results = await watcher.watch(request_ids, from_block=tx_block)
 
@@ -1070,6 +1083,7 @@ class MarketplaceService(
         on_request_id: Optional[Callable[[bytes, int], None]] = None,
         max_price: Optional[int] = None,
         fallback_rate: Optional[int] = None,
+        on_phase: Optional[OnPhase] = None,
     ) -> OffchainRequestResult:
         """
         Send offchain request to mech HTTP endpoint.
@@ -1101,6 +1115,7 @@ class MarketplaceService(
             derived rather than passed as ``max_cost``. A Mech that turns away
             explicit nonces has pricing off and charges the full signed cap,
             so the sequential resend signs the lower of the two.
+        :param on_phase: Phase callback (see ``send_request``)
         :return: Dictionary with request results
         """
         logger.info("Sending offchain mech marketplace request...")
@@ -1210,6 +1225,7 @@ class MarketplaceService(
                 # SafeMessage-wrapped hash to be signed; plain ecrecover
                 # (client mode) requires the raw digest.
                 signature = self._sign_request_digest(sender, request_id_bytes)
+                notify_phase(on_phase, PHASE_REQUEST_ID)
 
                 # A sequential payload carries no ``nonce_mode`` and is the
                 # payload every mech has always accepted.
@@ -1237,6 +1253,7 @@ class MarketplaceService(
                         auto_deposit,
                         max_delivery_rate,
                         deposit_budget=deposit_budget,
+                        on_phase=on_phase,
                     )
                 except _MechRefusal as e:
                     raise self._rejection(
@@ -1308,7 +1325,7 @@ class MarketplaceService(
 
         # Watch for offchain delivery
         logger.info("Waiting for offchain mech marketplace deliver...")
-        watcher = OffchainDeliveryWatcher(mech_offchain_url, timeout)
+        watcher = OffchainDeliveryWatcher(mech_offchain_url, timeout, on_phase=on_phase)
         results = await watcher.watch(request_ids_hex)
 
         return {
@@ -1670,6 +1687,7 @@ class MarketplaceService(
         max_delivery_rate: int,
         *,
         deposit_budget: Optional[_DepositBudget] = None,
+        on_phase: Optional[OnPhase] = None,
     ) -> requests.Response:
         """POST an offchain request, handling a structured HTTP 402.
 
@@ -1691,6 +1709,7 @@ class MarketplaceService(
         :param deposit_budget: what the call's deposits may still move, shared
             by every request of one ``send_request`` call; ``None`` leaves only
             the ratio bound.
+        :param on_phase: Phase callback, see :mod:`mech_client.domain.phases`.
         :return: the (possibly retried) HTTP response.
         :raises _MechRefusal: on a 402 when auto-deposit is disabled, when
             it asks for more than the signed cap, on a non-positive shortfall
@@ -1699,6 +1718,7 @@ class MarketplaceService(
         :raises _TopUpFailure: if the auto-deposit fails on the requester's side.
         """
         response = self._do_offchain_post(url, payload)
+        notify_phase(on_phase, PHASE_POSTED)
         if response.status_code == HTTP_PAYMENT_REQUIRED:
             challenge = self._parse_402_challenge(response)
             if not auto_deposit:
@@ -1746,6 +1766,7 @@ class MarketplaceService(
             except ValueError as e:
                 raise _TopUpFailure(redacted(str(e), limit=None)) from e
             response = self._do_offchain_post(url, payload)
+            notify_phase(on_phase, PHASE_POSTED)
             if response.status_code == HTTP_PAYMENT_REQUIRED:
                 # The deposit tx already confirmed (DepositService waits for
                 # receipt), so silently returning the second 402 would surface

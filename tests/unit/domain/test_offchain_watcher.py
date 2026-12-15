@@ -19,14 +19,18 @@
 
 """Tests for offchain delivery watcher."""
 
-from typing import Any, Iterator
+import logging
+from typing import Any, Iterator, List, Tuple
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 import requests
 
 from mech_client.domain.delivery import FAULT_CLIENT, FAULT_MECH, RunFailure
+from mech_client.domain.delivery import offchain_watcher
 from mech_client.domain.delivery.offchain_watcher import OffchainDeliveryWatcher
+from tests.unit.helpers import expiring_clock, phase_recorder
+
 
 
 class TestOffchainDeliveryWatcherInitialization:
@@ -647,7 +651,7 @@ class TestOffchainDeliveryWatcherFetchData:
     async def test_fetch_offchain_data_http_error(
         self, mock_get: MagicMock
     ) -> None:
-        """Test fetch with HTTP error returns None."""
+        """Test fetch with HTTP error reports a failed poll."""
         # Setup mock response that raises on raise_for_status()
         mock_response = MagicMock()
         mock_response.raise_for_status.side_effect = requests.exceptions.HTTPError(
@@ -663,15 +667,14 @@ class TestOffchainDeliveryWatcherFetchData:
         # Fetch data
         data = await watcher._fetch_offchain_data("123")  # pylint: disable=protected-access
 
-        # Verify None returned on error
-        assert data is None
+        assert data == offchain_watcher._PollFailed("HTTPError: 404 Not Found")  # pylint: disable=protected-access
 
     @pytest.mark.anyio
     @patch("mech_client.domain.delivery.offchain_watcher.requests.get")
     async def test_fetch_offchain_data_timeout(
         self, mock_get: MagicMock
     ) -> None:
-        """Test fetch with timeout returns None."""
+        """Test fetch with timeout reports a failed poll."""
         # Setup mock to raise timeout on get
         mock_get.side_effect = requests.exceptions.Timeout("Request timeout")
 
@@ -683,15 +686,14 @@ class TestOffchainDeliveryWatcherFetchData:
         # Fetch data
         data = await watcher._fetch_offchain_data("123")  # pylint: disable=protected-access
 
-        # Verify None returned on timeout
-        assert data is None
+        assert data == offchain_watcher._PollFailed("Timeout: Request timeout")  # pylint: disable=protected-access
 
     @pytest.mark.anyio
     @patch("mech_client.domain.delivery.offchain_watcher.requests.get")
     async def test_fetch_offchain_data_connection_error(
         self, mock_get: MagicMock
     ) -> None:
-        """Test fetch with connection error returns None."""
+        """Test fetch with connection error reports a failed poll."""
         # Setup mock to raise connection error
         mock_get.side_effect = requests.exceptions.ConnectionError(
             "Connection refused"
@@ -705,8 +707,26 @@ class TestOffchainDeliveryWatcherFetchData:
         # Fetch data
         data = await watcher._fetch_offchain_data("123")  # pylint: disable=protected-access
 
-        # Verify None returned on connection error
-        assert data is None
+        assert data == offchain_watcher._PollFailed("ConnectionError: Connection refused")  # pylint: disable=protected-access
+
+    @pytest.mark.anyio
+    @patch("mech_client.domain.delivery.offchain_watcher.requests.get")
+    async def test_a_failed_poll_carries_its_cause_redacted(
+        self, mock_get: MagicMock
+    ) -> None:
+        """A failed poll's cause has no URL path or key."""
+        mock_get.side_effect = requests.exceptions.ConnectionError(
+            "refused: https://mech.example.com/fetch_offchain_info?key=secret"
+        )
+        watcher = OffchainDeliveryWatcher(
+            mech_offchain_url="https://mech.example.com", timeout=60.0
+        )
+
+        data = await watcher._fetch_offchain_data("123")  # pylint: disable=protected-access
+
+        assert data == offchain_watcher._PollFailed(  # pylint: disable=protected-access
+            "ConnectionError: refused: https://mech.example.com/..."
+        )
 
 
 WATCHER = "mech_client.domain.delivery.offchain_watcher"
@@ -904,3 +924,288 @@ class TestOffchainDeliveryWatcherReportsFailedRuns:
 
         assert results["0x1a"].failure is None
         assert results["0x1a"].data == envelope
+
+
+def _poll(*bodies: Any) -> List[MagicMock]:
+    """One ``fetch_offchain_info`` response per body, in order."""
+    return [_envelope_response(body) for body in bodies]
+
+
+def _failed_poll_logs(logger: MagicMock) -> List[Tuple[int, str]]:
+    """The ``(level, message)`` of each failed-poll line logged through ``logger.log``."""
+    return [
+        (level, fmt % tuple(args))
+        for (level, fmt, *args), _ in logger.log.call_args_list
+        if fmt.startswith("Delivery poll")
+    ]
+
+
+class TestOffchainWatcherPhases:
+    """The off-chain watcher reports each poll and the result-file read."""
+
+    @pytest.mark.anyio
+    @patch(f"{WATCHER}.asyncio.sleep", new_callable=AsyncMock)
+    @patch(f"{WATCHER}.fetch_result_file", return_value={"result": "x"})
+    @patch(f"{WATCHER}.requests")
+    async def test_on_phase_polls_then_answer(
+        self, mock_requests: MagicMock, _fetch: MagicMock, _sleep: AsyncMock
+    ) -> None:
+        """Empty polls, the answering poll, then the file read."""
+        mock_requests.get.side_effect = _poll(
+            {}, {}, {"task_result": RESULT_FILE_HASH}
+        )
+        events, on_phase = phase_recorder()
+
+        await OffchainDeliveryWatcher("https://m", 60.0, on_phase=on_phase).watch(
+            ["0x1a"]
+        )
+
+        assert events == ["poll_empty", "poll_empty", "poll_answered", "result_fetched"]
+
+    @pytest.mark.anyio
+    @patch(f"{WATCHER}.fetch_result_file", return_value={"result": "x"})
+    @patch(f"{WATCHER}.requests")
+    async def test_on_phase_first_poll_answers(
+        self, mock_requests: MagicMock, _fetch: MagicMock
+    ) -> None:
+        """An answer on the first poll has no ``poll_empty`` before it."""
+        mock_requests.get.side_effect = _poll({"task_result": RESULT_FILE_HASH})
+        events, on_phase = phase_recorder()
+
+        await OffchainDeliveryWatcher("https://m", 60.0, on_phase=on_phase).watch(
+            ["0x1a"]
+        )
+
+        assert events == ["poll_answered", "result_fetched"]
+
+    @pytest.mark.anyio
+    @patch(f"{WATCHER}.asyncio.sleep", new_callable=AsyncMock)
+    @patch(f"{WATCHER}.fetch_result_file", side_effect=[None, None, {"r": 1}])
+    @patch(f"{WATCHER}.requests")
+    async def test_on_phase_result_file_retry(
+        self, mock_requests: MagicMock, _fetch: MagicMock, _sleep: AsyncMock
+    ) -> None:
+        """Re-polls while the file 404s report no second ``poll_answered``."""
+        mock_requests.get.side_effect = _poll(*[{"task_result": RESULT_FILE_HASH}] * 3)
+        events, on_phase = phase_recorder()
+
+        await OffchainDeliveryWatcher("https://m", 60.0, on_phase=on_phase).watch(
+            ["0x1a"]
+        )
+
+        assert events == ["poll_answered", "result_fetched"]
+
+    @pytest.mark.anyio
+    @patch(f"{WATCHER}.asyncio.sleep", new_callable=AsyncMock)
+    @patch(f"{WATCHER}.fetch_result_file", side_effect=[None, {"r": 1}])
+    @patch(f"{WATCHER}.requests")
+    async def test_a_failed_re_poll_of_an_answered_id_is_not_empty(
+        self, mock_requests: MagicMock, _fetch: MagicMock, _sleep: AsyncMock
+    ) -> None:
+        """A re-poll during a result-file retry that errors reports no ``poll_empty``."""
+        answered = _poll({"task_result": RESULT_FILE_HASH})[0]
+        mock_requests.get.side_effect = [
+            answered,
+            requests.exceptions.ConnectionError("blip"),
+            answered,
+        ]
+        mock_requests.exceptions.RequestException = (
+            requests.exceptions.RequestException
+        )
+        events, on_phase = phase_recorder()
+
+        await OffchainDeliveryWatcher("https://m", 60.0, on_phase=on_phase).watch(
+            ["0x1a"]
+        )
+
+        assert events == ["poll_answered", "result_fetched"]
+
+    @pytest.mark.anyio
+    @patch(f"{WATCHER}.asyncio.sleep", new_callable=AsyncMock)
+    @patch(f"{WATCHER}.requests")
+    async def test_on_phase_fires_per_request_id(
+        self, mock_requests: MagicMock, _sleep: AsyncMock
+    ) -> None:
+        """Each id reports its own polls; one answering does not silence the other."""
+        mock_requests.get.side_effect = _poll(
+            {"result": "a"}, {}, {"result": "b"}
+        )
+        events, on_phase = phase_recorder()
+
+        await OffchainDeliveryWatcher("https://m", 60.0, on_phase=on_phase).watch(
+            ["0x1a", "0x1b"]
+        )
+
+        assert events == [
+            "poll_answered",
+            "result_fetched",
+            "poll_empty",
+            "poll_answered",
+            "result_fetched",
+        ]
+
+    @pytest.mark.anyio
+    @patch(f"{WATCHER}.logger", MagicMock())
+    @patch(f"{WATCHER}.time.time")
+    @patch(f"{WATCHER}.asyncio.sleep", new_callable=AsyncMock)
+    @patch(f"{WATCHER}.fetch_result_file", return_value=None)
+    @patch(f"{WATCHER}.requests")
+    async def test_on_phase_result_file_given_up(
+        self,
+        mock_requests: MagicMock,
+        _fetch: MagicMock,
+        _sleep: AsyncMock,
+        mock_time: MagicMock,
+    ) -> None:
+        """A file never read is reported as fetched once the wait gives up on it."""
+        mock_requests.get.side_effect = _poll({"task_result": RESULT_FILE_HASH})
+        mock_time.side_effect = expiring_clock(1)
+        events, on_phase = phase_recorder()
+
+        await OffchainDeliveryWatcher("https://m", 60.0, on_phase=on_phase).watch(
+            ["0x1a"]
+        )
+
+        assert events == ["poll_answered", "result_fetched"]
+
+    @pytest.mark.anyio
+    @patch(f"{WATCHER}.logger", MagicMock())
+    @patch(f"{WATCHER}.time.time")
+    @patch(f"{WATCHER}.asyncio.sleep", new_callable=AsyncMock)
+    @patch(f"{WATCHER}.requests")
+    async def test_on_phase_timeout(
+        self, mock_requests: MagicMock, _sleep: AsyncMock, mock_time: MagicMock
+    ) -> None:
+        """A wait that times out reports only empty polls."""
+        mock_requests.get.side_effect = _poll({}, {})
+        mock_time.side_effect = expiring_clock(2)
+        events, on_phase = phase_recorder()
+
+        await OffchainDeliveryWatcher("https://m", 60.0, on_phase=on_phase).watch(
+            ["0x1a"]
+        )
+
+        assert events == ["poll_empty", "poll_empty"]
+
+    @pytest.mark.anyio
+    @patch(f"{WATCHER}.asyncio.sleep", new_callable=AsyncMock)
+    @patch(f"{WATCHER}.fetch_result_file", return_value={"result": "x"})
+    @patch(f"{WATCHER}.requests")
+    async def test_a_request_s_first_failed_poll_logs_at_info(
+        self,
+        mock_requests: MagicMock,
+        _fetch: MagicMock,
+        _sleep: AsyncMock,
+    ) -> None:
+        """Each request's first failed poll in a watch is at info, the rest at debug."""
+        refused = requests.exceptions.ConnectionError(
+            "refused: https://m/fetch_offchain_info?key=secret"
+        )
+        answer = {"task_result": RESULT_FILE_HASH}
+        # cycle 1: both fail; cycle 2: both fail; cycle 3: both answer
+        mock_requests.get.side_effect = [refused] * 4 + _poll(answer, answer)
+        mock_requests.exceptions.RequestException = (
+            requests.exceptions.RequestException
+        )
+        with patch.object(offchain_watcher, "logger") as logger:
+            await OffchainDeliveryWatcher("https://m", 60.0).watch(["0x1a", "0x1b"])
+
+        failed = _failed_poll_logs(logger)
+        cause = "ConnectionError: refused: https://m/..."
+        assert failed == [
+            (logging.INFO, f"Delivery poll for request 26 failed: {cause}"),
+            (logging.INFO, f"Delivery poll for request 27 failed: {cause}"),
+            (logging.DEBUG, f"Delivery poll for request 26 failed: {cause}"),
+            (logging.DEBUG, f"Delivery poll for request 27 failed: {cause}"),
+        ]
+
+    @pytest.mark.anyio
+    @patch(f"{WATCHER}.asyncio.sleep", new_callable=AsyncMock)
+    @patch(f"{WATCHER}.fetch_result_file", return_value={"result": "x"})
+    @patch(f"{WATCHER}.requests")
+    async def test_each_watch_logs_a_request_s_first_failed_poll_at_info(
+        self,
+        mock_requests: MagicMock,
+        _fetch: MagicMock,
+        _sleep: AsyncMock,
+    ) -> None:
+        """A second watch on the same watcher logs its first failure at info again."""
+        refused = requests.exceptions.ConnectionError("refused")
+        answer = {"task_result": RESULT_FILE_HASH}
+        mock_requests.get.side_effect = [refused, *_poll(answer)] * 2
+        mock_requests.exceptions.RequestException = (
+            requests.exceptions.RequestException
+        )
+        watcher = OffchainDeliveryWatcher("https://m", 60.0)
+        with patch.object(offchain_watcher, "logger") as logger:
+            await watcher.watch(["0x1a"])
+            await watcher.watch(["0x1a"])
+
+        failed = _failed_poll_logs(logger)
+        message = "Delivery poll for request 26 failed: ConnectionError: refused"
+        assert failed == [(logging.INFO, message), (logging.INFO, message)]
+
+    @pytest.mark.anyio
+    @patch(f"{WATCHER}.asyncio.sleep", new_callable=AsyncMock)
+    @patch(f"{WATCHER}.fetch_result_file", return_value={"result": "x"})
+    @patch(f"{WATCHER}.requests")
+    async def test_a_failed_poll_is_not_reported_empty(
+        self, mock_requests: MagicMock, _fetch: MagicMock, _sleep: AsyncMock
+    ) -> None:
+        """A poll whose request failed reports nothing; the next one still answers."""
+        mock_requests.get.side_effect = [
+            *_poll({}),
+            requests.exceptions.ConnectionError("refused"),
+            *_poll({"task_result": RESULT_FILE_HASH}),
+        ]
+        mock_requests.exceptions.RequestException = (
+            requests.exceptions.RequestException
+        )
+        events, on_phase = phase_recorder()
+
+        results = await OffchainDeliveryWatcher(
+            "https://m", 60.0, on_phase=on_phase
+        ).watch(["0x1a"])
+
+        assert results["0x1a"].data == {"result": "x"}
+        assert events == ["poll_empty", "poll_answered", "result_fetched"]
+
+    @pytest.mark.anyio
+    @pytest.mark.parametrize(
+        "envelope",
+        [{"result": "inline"}, {"status": "failed", "error": "boom"}],
+        ids=["inline", "failed-run"],
+    )
+    @patch(f"{WATCHER}.requests")
+    async def test_on_phase_inline_answer(
+        self, mock_requests: MagicMock, envelope: Any
+    ) -> None:
+        """An answer with no result file is fetched as soon as it is seen."""
+        mock_requests.get.side_effect = _poll(envelope)
+        events, on_phase = phase_recorder()
+
+        await OffchainDeliveryWatcher("https://m", 60.0, on_phase=on_phase).watch(
+            ["0x1a"]
+        )
+
+        assert events == ["poll_answered", "result_fetched"]
+
+    @pytest.mark.anyio
+    @patch(f"{WATCHER}.time.time")
+    @patch(f"{WATCHER}.asyncio.sleep", new_callable=AsyncMock)
+    @patch(f"{WATCHER}.requests")
+    async def test_on_phase_error_does_not_fail_the_watch(
+        self, mock_requests: MagicMock, _sleep: AsyncMock, mock_time: MagicMock
+    ) -> None:
+        """A raising callback leaves the delivery as it would have been."""
+        mock_requests.get.side_effect = _poll({"result": "inline"})
+        mock_time.side_effect = expiring_clock(1)
+
+        def broken(event: str, at: float) -> None:
+            raise RuntimeError("callback bug")
+
+        results = await OffchainDeliveryWatcher(
+            "https://m", 60.0, on_phase=broken
+        ).watch(["0x1a"])
+
+        assert results["0x1a"].data == {"result": "inline"}
