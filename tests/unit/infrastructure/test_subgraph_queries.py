@@ -531,6 +531,7 @@ class TestQueryMechsBaseFactoryMapping:
     ) -> None:
         """Test USDC and prior types without changing unknown-factory fallback."""
         monkeypatch.delenv("MECHX_SUBGRAPH_URL", raising=False)
+        monkeypatch.setenv("MECHX_MARKETPLACE_BASE_SQUID_URL", "https://base.test/graphql")
         mock_client_class.return_value.query_mechs.return_value = {
             "meches": [
                 {
