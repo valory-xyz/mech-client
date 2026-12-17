@@ -22,9 +22,8 @@
 import json
 from pathlib import Path
 
-import pytest
-
 import mech_client.infrastructure.config.loader as config_loader
+import pytest
 from mech_client.infrastructure.config import get_mech_config
 from mech_client.infrastructure.config.constants import CHAIN_ID_TO_NAME, MECH_CONFIGS
 from mech_client.utils.constants import CHAIN_NAME_TO_ID
@@ -88,6 +87,7 @@ class TestGetMechConfigIntegration:
     def test_load_robinhood_config(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """Test loading robinhood config: its marketplace indexer is an SQD squid."""
         monkeypatch.delenv("MECHX_SUBGRAPH_URL", raising=False)
+        monkeypatch.delenv("MECHX_REGISTRY_SUBGRAPH_URL", raising=False)
 
         config = get_mech_config("robinhood")
 
@@ -108,6 +108,68 @@ class TestGetMechConfigIntegration:
         assert get_mech_config("gnosis").subgraph_dialect == "graph"
         assert CHAIN_ID_TO_NAME[4663] == "robinhood"
         assert CHAIN_NAME_TO_ID["robinhood"] == 4663
+
+    @pytest.mark.parametrize(
+        ("chain", "chain_id", "marketplace", "metadata", "rpc_url"),
+        [
+            pytest.param(
+                "arbitrum",
+                42161,
+                "0xf76953444C35F1FcE2F6CA1b167173357d3F5C17",
+                "0x02C26437B292D86c5F4F21bbCcE0771948274f84",
+                "https://arb1.arbitrum.io/rpc",
+                id="arbitrum",
+            ),
+            pytest.param(
+                "celo",
+                42220,
+                "0x17d96ba4532fe91809326092fE4D5606A7B7a0d8",
+                "0xc096362fa6f4A4B1a9ea68b1043416f3381ce300",
+                "https://celo-rpc.publicnode.com",
+                id="celo",
+            ),
+            pytest.param(
+                "ethereum",
+                1,
+                "0x3d6494CE09a9f40c0B5a92BdBD7c7A9b0e3912b1",
+                "0x0561cE39A1ab785B02DE0D9903125702559993A1",
+                "https://ethereum-rpc.publicnode.com",
+                id="ethereum",
+            ),
+        ],
+    )
+    def test_load_marketplace_config_without_subgraph(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        chain: str,
+        chain_id: int,
+        marketplace: str,
+        metadata: str,
+        rpc_url: str,
+    ) -> None:
+        """Test a client-mode chain loads its marketplace and default RPC, but no indexer yet."""
+        monkeypatch.delenv("MECHX_CHAIN_RPC", raising=False)
+
+        config = get_mech_config(chain)
+
+        assert config.ledger_config.chain_id == chain_id
+        assert config.mech_marketplace_contract == marketplace
+        assert config.complementary_metadata_hash_address == metadata
+        assert config.rpc_url == config.ledger_config.address == rpc_url
+        assert config.subgraph_url == config.registry_subgraph_url == ""
+        assert config.subgraph_url_env is None
+        assert config.registry_subgraph_url_env is None
+        assert CHAIN_ID_TO_NAME[chain_id] == chain
+        assert CHAIN_NAME_TO_ID[chain] == chain_id
+
+    def test_arbitrum_gas_limit_covers_a_marketplace_request(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Test Arbitrum's fallback gas limit covers a marketplace request."""
+        monkeypatch.delenv("MECHX_GAS_LIMIT", raising=False)
+        monkeypatch.delenv("MECHX_CHAIN_RPC", raising=False)
+
+        assert get_mech_config("arbitrum").gas_limit >= 500_000
 
     def test_every_mechs_json_entry_loads_with_a_valid_dialect(self) -> None:
         """Test every chain shipped in mechs.json loads with a known dialect."""
@@ -133,9 +195,7 @@ class TestGetMechConfigIntegration:
 
     def test_ledger_config_fields_populated(self) -> None:
         """Test ledger_config is properly populated for all chains."""
-        chains = ["gnosis", "base", "polygon", "optimism", "robinhood"]
-
-        for chain in chains:
+        for chain in json.loads(MECH_CONFIGS.read_text()):
             config = get_mech_config(chain)
             ledger_config = config.ledger_config
 
@@ -161,16 +221,36 @@ class TestGetMechConfigIntegration:
         ):
             get_mech_config("robinhood")
 
+    @pytest.mark.parametrize("field", ["subgraph_dialect", "registry_subgraph_dialect"])
     def test_missing_subgraph_dialect_fails_when_the_config_loads(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, field: str
     ) -> None:
         """Test a chain entry without subgraph_dialect fails instead of defaulting."""
         configs = json.loads(MECH_CONFIGS.read_text())
-        del configs["robinhood"]["subgraph_dialect"]
+        del configs["robinhood"][field]
         incomplete = tmp_path / "mechs.json"
         incomplete.write_text(json.dumps(configs))
         monkeypatch.setattr(config_loader, "MECH_CONFIGS", incomplete)
 
-        with pytest.raises(ValueError, match="'robinhood' has no subgraph_dialect"):
+        with pytest.raises(
+            ValueError, match="requires subgraph_dialect and registry_subgraph_dialect"
+        ):
             get_mech_config("robinhood")
 
+
+@pytest.mark.parametrize("chain", ["base", "polygon"])
+def test_marketplace_and_registry_use_distinct_squid_endpoints(monkeypatch, chain):
+    """Separate endpoint variables select distinct clients with the same dialect."""
+    monkeypatch.delenv("MECHX_SUBGRAPH_URL", raising=False)
+    monkeypatch.delenv("MECHX_REGISTRY_SUBGRAPH_URL", raising=False)
+    monkeypatch.setenv(
+        f"MECHX_MARKETPLACE_{chain.upper()}_SQUID_URL", "https://squid.test/graphql"
+    )
+    monkeypatch.setenv(
+        f"MECHX_REGISTRY_{chain.upper()}_SQUID_URL", "https://registry.test/graphql"
+    )
+    config = get_mech_config(chain)
+    assert config.registry_subgraph_url == "https://registry.test/graphql"
+    assert config.subgraph_url == "https://squid.test/graphql"
+    assert config.subgraph_dialect == "squid"
+    assert config.registry_subgraph_dialect == "squid"

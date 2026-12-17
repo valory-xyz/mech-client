@@ -27,6 +27,10 @@ from typing import Dict, Optional
 from mech_client.infrastructure.config import get_mech_config
 from mech_client.infrastructure.config.environment import EnvironmentConfig
 from mech_client.infrastructure.operate import OperateManager
+from mech_client.infrastructure.operate.chains import (
+    find_operate_service,
+    operate_chain_name,
+)
 from operate.quickstart.run_service import run_service
 
 logger = logging.getLogger(__name__)
@@ -70,7 +74,9 @@ class SetupService:
         # Configure middleware environment for unattended setup
         logger.info(f"Configuring service for {self.chain_config}...")
         rpc_url = self._get_rpc_url()
-        ledger_rpc_env_var = f"{self.chain_config.upper()}_LEDGER_RPC"
+        ledger_rpc_env_var = (
+            f"{operate_chain_name(self.chain_config).upper()}_LEDGER_RPC"
+        )
         os.environ["ATTENDED"] = "false"
         os.environ[ledger_rpc_env_var] = rpc_url
         # "no_staking"; use numeric choice "1" (No staking) for compatibility.
@@ -119,6 +125,7 @@ class SetupService:
         """
         try:
             operate = self.operate_manager.operate
+            operate_chain = operate_chain_name(self.chain_config)
 
             # Load master wallet
             master_wallet = operate.wallet_manager.load("ethereum")
@@ -128,37 +135,22 @@ class SetupService:
             master_safe = "N/A"
             for chain_type, safe_address in master_wallet.safes.items():
                 # ChainType enum has a 'value' attribute that contains the string (e.g., 'gnosis')
-                if (
-                    hasattr(chain_type, "value")
-                    and chain_type.value == self.chain_config
-                ):
+                if hasattr(chain_type, "value") and chain_type.value == operate_chain:
                     master_safe = str(safe_address)
                     break
 
-            # Load service
-            service_manager = operate.service_manager()
-            service_config_id = None
-            for service in service_manager.json:
-                if service["home_chain"] == self.chain_config:
-                    service_config_id = service["service_config_id"]
-                    break
-
-            if not service_config_id:
+            found = find_operate_service(operate, self.chain_config)
+            if not found:
                 logger.error("Could not find a service for %s", self.chain_config)
                 return None
 
-            service = service_manager.load(service_config_id)
+            service, chain_entry = found
             agent_eoa = service.agent_addresses[0] if service.agent_addresses else "N/A"
-            agent_safe = (
-                service.chain_configs[self.chain_config].chain_data.multisig
-                if self.chain_config in service.chain_configs
-                else "N/A"
-            )
-
-            # Get service token ID for marketplace URL
+            agent_safe = "N/A"
             service_token = None
-            if self.chain_config in service.chain_configs:
-                token = service.chain_configs[self.chain_config].chain_data.token
+            if chain_entry is not None:
+                agent_safe = chain_entry.chain_data.multisig
+                token = chain_entry.chain_data.token
                 # Token is -1 if not yet deployed on-chain
                 if token != -1:
                     service_token = token

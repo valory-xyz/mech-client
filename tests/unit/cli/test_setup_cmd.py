@@ -23,6 +23,7 @@ import json
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
+import pytest
 from click.testing import CliRunner
 
 from operate.quickstart.utils import CHAIN_TO_METADATA
@@ -30,6 +31,7 @@ from operate.quickstart.utils import CHAIN_TO_METADATA
 from mech_client.cli.commands.setup_cmd import CHAIN_TO_TEMPLATE
 from mech_client.cli.commands.setup_cmd import setup as setup_command
 from mech_client.infrastructure.config.contract_addresses import CHAIN_TO_PRICE_TOKEN_USDC
+from mech_client.infrastructure.operate.chains import operate_chain_name
 from mech_client.utils.constants import CHAIN_NAME_TO_ID
 
 
@@ -137,8 +139,9 @@ class TestSetupCommand:
     def test_setup_command_unsupported_chain(self) -> None:
         """Test setup with valid but unsupported chain."""
         runner = CliRunner()
-        # Arbitrum and Celo are in mechs.json but not supported for agent mode
-        result = runner.invoke(setup_command, ["--chain-config", "arbitrum"])
+        with patch.dict(CHAIN_TO_TEMPLATE):
+            del CHAIN_TO_TEMPLATE["arbitrum"]
+            result = runner.invoke(setup_command, ["--chain-config", "arbitrum"])
 
         # Should fail with unsupported chain error
         assert result.exit_code == 1
@@ -376,5 +379,14 @@ class TestSetupChainsKnownToTheMiddleware:
         funding prompt, so a template for a chain missing from that table fails
         with a bare KeyError before any address is printed.
         """
-        assert set(CHAIN_TO_TEMPLATE) <= set(CHAIN_TO_METADATA)
+        assert {operate_chain_name(c) for c in CHAIN_TO_TEMPLATE} <= set(
+            CHAIN_TO_METADATA
+        )
+
+    @pytest.mark.parametrize("chain", sorted(CHAIN_TO_TEMPLATE))
+    def test_template_names_the_chain_as_operate_does(self, chain: str) -> None:
+        """Test each template's home chain is the middleware's name for it."""
+        template = json.loads(CHAIN_TO_TEMPLATE[chain].read_text())
+        assert template["home_chain"] == operate_chain_name(chain)
+        assert list(template["configurations"]) == [operate_chain_name(chain)]
 
