@@ -151,6 +151,24 @@ jobs:
           echo Building distribution
           make dist
 
+      # The sdist spec requires pax tar headers, and PyPI is moving to refuse GNU ones.
+      - name: Check the source tarball uses pax headers
+        run: |
+          python - dist/*.tar.gz <<'EOF'
+          import gzip
+          import sys
+          import tarfile
+
+          (sdist,) = sys.argv[1:]
+          data = gzip.open(sdist).read()
+          with tarfile.open(sdist) as archive:
+              members = archive.getmembers()
+          not_pax = [m.name for m in members if data[m.offset + 257 : m.offset + 265] != b"ustar\x0000"]
+          if not_pax:
+              sys.exit(f"{sdist}: {len(not_pax)} of {len(members)} entries lack pax headers, first: {not_pax[0]}")
+          print(f"{sdist}: all {len(members)} entries use pax headers")
+          EOF
+
   all-checks-passed:
     name: All checks passed
     if: always()
