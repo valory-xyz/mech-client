@@ -20,9 +20,11 @@
 """The chat contract: messages in, completion and token usage out.
 
 The prompt is an OpenAI-style ``messages`` list as JSON, and the delivery
-carries the completion text plus token usage. A native tool call the model
-returns unrequested comes back as a fenced bash block in the completion
-rather than being dropped.
+carries the completion text plus token usage. The usage is read from the
+message when it holds one, and otherwise from the token counts of the mech's
+own ``cost_dict``, which sits beside the message in the delivery. A native
+tool call the model returns unrequested comes back as a fenced bash block in
+the completion rather than being dropped.
 """
 
 import json
@@ -34,6 +36,9 @@ from mech_client.utils.types import JSONValue
 TEXT_KEYS = ("content", "text", "completion")
 WRAPPER_KEYS = ("response", "result")
 USAGE_KEYS = ("prompt_tokens", "completion_tokens")
+# The mech's tally of a request, and the count each usage key is read from.
+TALLY_KEY = "cost_dict"
+TALLY_COUNTS = {"prompt_tokens": "input_tokens", "completion_tokens": "output_tokens"}
 
 
 class ChatReport(TypedDict):
@@ -227,9 +232,53 @@ def _usage(raw: JSONValue) -> Dict[str, int]:
     return counts
 
 
+def _tally(data: JSONValue) -> JSONValue:
+    """Find the mech's ``cost_dict`` beside the message's ``response``/``result``.
+
+    The walk is the one :func:`_message` does. The tally nearest the message
+    is the one returned.
+
+    :param data: The delivered content
+    :return: The tally, or None when the delivery holds none
+    """
+    data = _decode(data, _delivery_completion)
+    tally: JSONValue = None
+    while isinstance(data, dict):
+        key = _wrapper_key(data)
+        if key is None:
+            break
+        tally = data.get(TALLY_KEY, tally)
+        inner = data[key]
+        if not isinstance(inner, dict) or _completion(inner) is not None:
+            break
+        data = inner
+    return tally
+
+
+def _tally_usage(raw: JSONValue) -> Dict[str, int]:
+    """Read the token counts out of an untrusted mech tally.
+
+    The mech starts every count at 0, so 0 does not say the provider
+    reported no tokens: only a count above 0 is taken.
+
+    :param raw: The delivery's ``cost_dict``
+    :return: Each count above 0, under its usage key
+    """
+    tally = raw if isinstance(raw, dict) else {}
+    counts: Dict[str, int] = {}
+    for key, source in TALLY_COUNTS.items():
+        value = tally.get(source)
+        if isinstance(value, int) and not isinstance(value, bool) and value > 0:
+            counts[key] = value
+    return counts
+
+
 def chat_report(delivery: Union[DeliveryResult, JSONValue]) -> Optional[ChatReport]:
     """
     Read the completion and usage out of a chat delivery.
+
+    The usage is the message's own when it reports any count, and otherwise
+    the token counts of the mech's ``cost_dict``.
 
     None means either that the delivery holds no completion or that it could
     not be fetched (``DeliveryResult.data`` is None); check ``delivery.data``
@@ -245,4 +294,7 @@ def chat_report(delivery: Union[DeliveryResult, JSONValue]) -> Optional[ChatRepo
     if completion is None:
         return None
     usage = _with_choice(message).get("usage") if isinstance(message, dict) else None
-    return {"completion": completion, "usage": _usage(usage)}
+    return {
+        "completion": completion,
+        "usage": _usage(usage) or _tally_usage(_tally(data)),
+    }
