@@ -173,7 +173,7 @@ def test_usage_in_the_message_beats_the_mech_tally(wrap: Any) -> None:
 def test_the_mech_tally_gives_only_counts_above_zero(
     tally: Any, expected: Dict[str, int]
 ) -> None:
-    """An untrusted tally never raises; a zero count is not a reported count."""
+    """An untrusted tally never raises."""
     for wrap in (_onchain, _offchain):
         report = chat_report(wrap("the answer", tally))
         assert report == {"completion": "the answer", "usage": expected}
