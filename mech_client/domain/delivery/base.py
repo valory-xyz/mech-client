@@ -20,9 +20,10 @@
 """Base delivery watcher interface."""
 
 from abc import ABC, abstractmethod
-from typing import Dict, List
+from typing import Dict, List, Optional
 
 from mech_client.domain.delivery.models import DeliveryResult
+from mech_client.domain.phases import OnPhase, Phase, notify_phase
 
 
 class DeliveryWatcher(ABC):  # pylint: disable=too-few-public-methods
@@ -32,13 +33,24 @@ class DeliveryWatcher(ABC):  # pylint: disable=too-few-public-methods
     from different delivery mechanisms (on-chain, off-chain, etc.).
     """
 
-    def __init__(self, timeout: float):
+    def __init__(self, timeout: float, on_phase: Optional[OnPhase] = None):
         """
         Initialize delivery watcher.
 
         :param timeout: Maximum time to wait for delivery (seconds)
+        :param on_phase: Called with each poll and result-file event, see
+            :mod:`mech_client.domain.phases`
         """
         self.timeout = timeout
+        self.on_phase = on_phase
+
+    def _phase(self, event: Phase) -> None:
+        """
+        Report a phase event to ``on_phase``, if one was given.
+
+        :param event: One of the ``PHASE_*`` names
+        """
+        notify_phase(self.on_phase, event)
 
     @abstractmethod
     async def watch(self, request_ids: List[str]) -> Dict[str, DeliveryResult]:
