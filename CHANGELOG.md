@@ -7,9 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.30.0] - 2026-12-21
+
 ### 🔧 Changed
 
 - `chat_report` fills `usage` from the token counts of the mech's `cost_dict` (`input_tokens` as `prompt_tokens`, `output_tokens` as `completion_tokens`) when the message itself reports none. A count of 0 is left out.
+
+### 🐛 Fixed
+
+- Mechs from the Base `Fixed Price Token USDC` factory (`0x5b70a66fe68c4c86ffd724b58cc56049c70e9d3d`) are labeled with that type in the subgraph mech listing instead of `Unknown`. ([#270](https://github.com/valory-xyz/mech-client/pull/270))
 
 ## [0.29.0] - 2026-12-14
 
