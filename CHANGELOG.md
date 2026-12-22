@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### ✨ Added
 
 - `mech_info` and `tools_metadata` on `MarketplaceService.send_request`: a caller that has already read the mech (`mech_info(mech)`) and its metadata (`tool_manager.read_tools_metadata(service_id)`) passes them in, and `send_request` skips reading them again: three contract calls and a contract call plus a manifest fetch. Left out, they are read as before. A `mech_info` for another mech, or a value of another type, is refused before any read. The values are used as passed: a stale `max_delivery_rate` can make an on-chain request revert or pay more, within `max_price` and `max_cost`.
+- `terms_report` on `send_request`: an earlier `terms_report` / `mech_report` / `mech_report_or_terms` result for the mech skips the identification DNS lookups. Only the identification outcome is taken from it; the terms notice and its warning are built and logged as after a fresh check. A report whose identification keys disagree is refused before any read. `ToolManager.terms_report` takes an optional `identification`, and `identification_of(report)` reads it from a report.
 - `poll_schedule` on `send_request`, `OffchainDeliveryWatcher` and `OnchainDeliveryWatcher`: the waits between delivery polls, the last one repeated, each from 0.1 to 3 seconds. `FAST_POLL_SCHEDULE` (0.5, 1, 2, then 3 s) is exported from `mech_client`. Left out, the watchers poll every 3 seconds, as before.
 
 ## [0.30.0] - 2026-12-21

@@ -50,6 +50,7 @@ from mech_client.domain.delivery import (
     OnchainDeliveryWatcher,
 )
 from mech_client.domain.delivery.poll import PollSchedule, validate_poll_schedule
+from mech_client.domain.identification import Identification
 from mech_client.domain.operator import read_expected_costs
 from mech_client.domain.payment import PaymentStrategyFactory
 from mech_client.domain.payment.addresses import DEPOSIT_PAYMENT_TYPES
@@ -62,7 +63,7 @@ from mech_client.domain.phases import (
 from mech_client.domain.request_id import explicit_request_digest, request_digest
 from mech_client.domain.signing import Signer
 from mech_client.domain.tools import ToolManager
-from mech_client.domain.tools.manager import payment_asset
+from mech_client.domain.tools.manager import identification_of, payment_asset
 from mech_client.domain.tools.models import MetadataRead
 from mech_client.infrastructure.blockchain.abi_loader import get_abi
 from mech_client.infrastructure.blockchain.contracts import get_contract
@@ -680,7 +681,12 @@ class MarketplaceService(
         # Create IPFS client
         self.ipfs_client = IPFSClient()
 
-    def _log_terms_notice(self, mech_address: str, metadata: Any) -> None:
+    def _log_terms_notice(
+        self,
+        mech_address: str,
+        metadata: Any,
+        identification: Optional[Identification] = None,
+    ) -> None:
         """
         State whose terms apply before the request is signed.
 
@@ -692,8 +698,17 @@ class MarketplaceService(
 
         :param mech_address: The address of the mech about to be called
         :param metadata: The mech's already fetched metadata document, or None
+        :param identification: The identification outcome read from the
+            caller's earlier terms report, or None to look it up
         """
-        report = self.tool_manager.terms_report(mech_address, metadata)
+        if identification is None:
+            report = self.tool_manager.terms_report(mech_address, metadata)
+        else:
+            # the notice is rebuilt by the same code from the same document;
+            # only the DNS lookup is taken from the caller's report
+            report = self.tool_manager.terms_report(
+                mech_address, metadata, identification=identification
+            )
         if report["valory_operated"]:
             logger.info(report["terms"])
             return
@@ -724,6 +739,7 @@ class MarketplaceService(
         mech_info: Optional[MechInfo] = None,
         tools_metadata: Optional[MetadataRead] = None,
         poll_schedule: Optional[PollSchedule] = None,
+        terms_report: Optional[Dict[str, Any]] = None,
     ) -> RequestResult:
         """
         Send marketplace request(s) to mech(s).
@@ -801,6 +817,15 @@ class MarketplaceService(
             repeated, e.g. :data:`FAST_POLL_SCHEDULE`; see
             :mod:`mech_client.domain.delivery.poll`. None polls every
             ``WAIT_SLEEP`` seconds, as before.
+        :param terms_report: The report ``tool_manager.terms_report``,
+            ``mech_report`` or ``mech_report_or_terms`` returned for this
+            mech on this chain, to skip the identification DNS lookups. Only
+            whether the mech was identified as Valory operated is taken from
+            it; the notice is then built and logged exactly as from a fresh
+            check, the terms link from the metadata this request uses. A
+            report whose identification keys disagree raises ``ValueError``
+            before any read. It names no mech, so passing it for this mech is
+            the caller's duty. None looks it up, as before.
         :return: A :class:`RequestResult` with ``tx_hash`` and ``receipt``
             (both ``None`` on the offchain path, which has no transaction),
             ``request_ids``, and ``deliveries`` mapping each request ID to a
@@ -874,6 +899,9 @@ class MarketplaceService(
         if not priority_mech_address:
             raise ValueError("No priority mech address specified")
         _check_prior_reads(priority_mech_address, mech_info, tools_metadata)
+        identification = (
+            None if terms_report is None else identification_of(terms_report)
+        )
         info = self.mech_info(priority_mech_address) if mech_info is None else mech_info
         _, service_id, payment_type, advertised_max = info
 
@@ -907,7 +935,7 @@ class MarketplaceService(
 
         response_timeout = RESPONSE_TIMEOUT_SECONDS
 
-        self._log_terms_notice(priority_mech_address, metadata)
+        self._log_terms_notice(priority_mech_address, metadata, identification)
 
         # Branch between on-chain and off-chain flows
         if use_offchain:

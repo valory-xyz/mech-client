@@ -19,13 +19,18 @@
 
 """send_request with reads the caller already made, and with a poll schedule."""
 
-from typing import Any, Dict, Iterator, Optional
-from unittest.mock import AsyncMock, MagicMock, patch
+import socket
+from typing import Any, Dict, Iterator, List, Optional, Tuple
+from unittest.mock import AsyncMock, MagicMock, call, patch
 
 import pytest
 
 from mech_client.domain.delivery import FAST_POLL_SCHEDULE
-from mech_client.domain.tools.manager import ToolManager
+from mech_client.domain.identification import (
+    VALORY_TERMS_NOTICE,
+    identification_name,
+)
+from mech_client.domain.tools.manager import IDENTIFICATION_NOTE, ToolManager
 from mech_client.domain.tools.models import MetadataRead
 from mech_client.infrastructure.config import PaymentType
 from mech_client.infrastructure.config.chain_config import LedgerConfig
@@ -267,6 +272,150 @@ class TestPriorReads:
 
         assert sum(_view_calls(contract).values()) == 0
         service.tool_manager.read_tools_metadata.assert_not_called()
+
+
+IDENTIFICATION = "mech_client.domain.identification"
+OPERATOR_TERMS = "https://operator.test/terms"
+TERMS_READ = MetadataRead.ok({"url": OFFCHAIN_URL, "termsUrl": OPERATOR_TERMS})
+
+
+def _resolver(outcome: str) -> MagicMock:
+    """A getaddrinfo stand-in for one identification outcome, counting lookups."""
+    own_name = identification_name(MECH, 100)
+
+    def getaddrinfo(name: str, _port: Any) -> list:
+        if outcome == "broken":
+            raise OSError("network unreachable")
+        if outcome == "valory" and name == own_name:
+            return [("ok",)]
+        raise socket.gaierror(socket.EAI_NONAME, "not known")
+
+    return MagicMock(side_effect=getaddrinfo)
+
+
+def _real_terms(service: MarketplaceService) -> ToolManager:
+    """Give the service's tool manager the real terms report; return that manager."""
+    manager = ToolManager.__new__(ToolManager)
+    manager.mech_config = service.mech_config
+    service.tool_manager.terms_report = manager.terms_report
+    return manager
+
+
+class TestTermsReport:
+    """A terms report passed in replaces the DNS check, and nothing else."""
+
+    async def _notice(
+        self, service: MarketplaceService, outcome: str, **kwargs: Any
+    ) -> Tuple[MagicMock, List[Any], List[Any]]:
+        """Send with a real terms notice; return the lookups, info and warning calls."""
+        lookups = _resolver(outcome)
+        with (
+            patch(f"{IDENTIFICATION}.socket.getaddrinfo", lookups),
+            patch(f"{IDENTIFICATION}.logger"),
+            patch(f"{SERVICE}.logger.info") as info,
+            patch(f"{SERVICE}.logger.warning") as warning,
+        ):
+            await _send_offchain(
+                service,
+                _mech_contract(),
+                mech_info=INFO,
+                tools_metadata=TERMS_READ,
+                **kwargs,
+            )
+        return lookups, info.call_args_list, warning.call_args_list
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("outcome", ["valory", "not_valory", "broken"])
+    async def test_a_passed_report_skips_the_lookups_and_says_the_same(
+        self, service: MarketplaceService, outcome: str
+    ) -> None:
+        """Same notice, same warning, no DNS lookup; without one, the lookups run."""
+        manager = _real_terms(service)
+        with (
+            patch(f"{IDENTIFICATION}.socket.getaddrinfo", _resolver(outcome)),
+            patch(f"{IDENTIFICATION}.logger"),
+        ):
+            report = manager.terms_report(MECH, TERMS_READ.document)
+
+        fresh_lookups, fresh_info, fresh_warning = await self._notice(
+            service, outcome
+        )
+        lookups, info, warning = await self._notice(
+            service, outcome, terms_report=report
+        )
+
+        assert fresh_lookups.call_count >= 1
+        lookups.assert_not_called()
+        assert (info, warning) == (fresh_info, fresh_warning)
+        if outcome == "valory":
+            assert call(VALORY_TERMS_NOTICE) in info
+        if outcome == "broken":
+            assert call(IDENTIFICATION_NOTE) in warning
+        else:
+            assert call(IDENTIFICATION_NOTE) not in warning
+
+    @pytest.mark.asyncio
+    async def test_a_mech_report_is_accepted(
+        self, service: MarketplaceService
+    ) -> None:
+        """mech_report_or_terms adds keys to the terms report; they are ignored."""
+        _real_terms(service)
+        report = {
+            "valory_operated": False,
+            "terms_url": "https://elsewhere.test/terms",
+            "report_note": "only the terms are reported",
+            "delivery": {},
+            "payment": {},
+        }
+
+        lookups, info, _ = await self._notice(
+            service, "not_valory", terms_report=report
+        )
+
+        lookups.assert_not_called()
+        # the link comes from the document this request uses, not the report
+        assert (
+            call(f"The operator of this Mech publishes terms at {OPERATOR_TERMS}")
+            in info
+        )
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "report",
+        [
+            "valory",
+            ["valory_operated"],
+            {},
+            {"valory_operated": "yes"},
+            {"valory_operated": 1, "terms": VALORY_TERMS_NOTICE},
+            {"valory_operated": True},
+            {"valory_operated": True, "terms": "Other terms apply."},
+            {
+                "valory_operated": True,
+                "terms": VALORY_TERMS_NOTICE,
+                "identification_note": IDENTIFICATION_NOTE,
+            },
+            {"valory_operated": False, "terms": VALORY_TERMS_NOTICE},
+            {"valory_operated": False, "identification_note": "Trust me."},
+        ],
+    )
+    async def test_a_report_terms_report_would_not_write_is_refused_before_any_read(
+        self, service: MarketplaceService, report: Any
+    ) -> None:
+        """Wrong type, or identification keys that disagree, stop the request first."""
+        _real_terms(service)
+        contract = _mech_contract()
+        lookups = _resolver("valory")
+
+        with (
+            patch(f"{IDENTIFICATION}.socket.getaddrinfo", lookups),
+            pytest.raises(ValueError, match="terms_report"),
+        ):
+            await _send_offchain(service, contract, terms_report=report)
+
+        assert sum(_view_calls(contract).values()) == 0
+        service.tool_manager.read_tools_metadata.assert_not_called()
+        lookups.assert_not_called()
 
 
 class TestPollSchedule:
