@@ -27,13 +27,13 @@ from typing import Any, Dict, List, Optional, Set, Tuple, Union
 
 import requests
 from mech_client.domain.delivery.base import DeliveryWatcher
-from mech_client.domain.delivery.constants import WAIT_SLEEP
 from mech_client.domain.delivery.models import (
     DeliveryResult,
     FAULT_CLIENT,
     FAULT_MECH,
     RunFailure,
 )
+from mech_client.domain.delivery.poll import PollSchedule
 from mech_client.domain.phases import (
     OnPhase,
     PHASE_POLL_ANSWERED,
@@ -102,6 +102,7 @@ class OffchainDeliveryWatcher(
         mech_offchain_url: str,
         timeout: float,
         on_phase: Optional[OnPhase] = None,
+        poll_schedule: Optional[PollSchedule] = None,
     ):
         """
         Initialize offchain delivery watcher.
@@ -110,8 +111,11 @@ class OffchainDeliveryWatcher(
         :param timeout: Maximum time to wait for delivery (seconds)
         :param on_phase: Called with each poll and result-file event, see
             :mod:`mech_client.domain.phases`
+        :param poll_schedule: The waits between polls, see
+            :mod:`mech_client.domain.delivery.poll`; None polls every
+            ``WAIT_SLEEP`` seconds
         """
-        super().__init__(timeout, on_phase)
+        super().__init__(timeout, on_phase, poll_schedule)
         self.mech_offchain_url = mech_offchain_url.rstrip("/")
         self.deliver_url = f"{self.mech_offchain_url}/{OFFCHAIN_DELIVER_ENDPOINT}"
 
@@ -139,6 +143,7 @@ class OffchainDeliveryWatcher(
         # callers usually log at info: the first failure per request shows there
         failed_polls: Set[str] = set()
         prev_count = -1
+        delays = self._poll_delays()
         start_time = time.time()
 
         # Convert request IDs to integers for offchain API
@@ -254,7 +259,7 @@ class OffchainDeliveryWatcher(
                         len(request_ids),
                     )
                     prev_count = current_count
-                await asyncio.sleep(WAIT_SLEEP)
+                await asyncio.sleep(next(delays))
 
         # A request whose file never became readable still reports where to look,
         # the same shape the on-chain path returns for an unreadable result. Say
