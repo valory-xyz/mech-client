@@ -28,12 +28,9 @@ from aea_ledger_ethereum import EthereumApi
 from eth_abi import decode
 from eth_utils import keccak
 from mech_client.domain.delivery.base import DeliveryWatcher
-from mech_client.domain.delivery.constants import (
-    DEFAULT_TIMEOUT,
-    MAX_BLOCK_RANGE,
-    WAIT_SLEEP,
-)
+from mech_client.domain.delivery.constants import DEFAULT_TIMEOUT, MAX_BLOCK_RANGE
 from mech_client.domain.delivery.models import DeliveryResult
+from mech_client.domain.delivery.poll import PollSchedule
 from mech_client.domain.phases import (
     OnPhase,
     PHASE_POLL_ANSWERED,
@@ -66,6 +63,7 @@ class OnchainDeliveryWatcher(DeliveryWatcher):
         ledger_api: EthereumApi,
         timeout: Optional[float] = None,
         on_phase: Optional[OnPhase] = None,
+        poll_schedule: Optional[PollSchedule] = None,
     ):
         """
         Initialize on-chain delivery watcher.
@@ -75,8 +73,9 @@ class OnchainDeliveryWatcher(DeliveryWatcher):
         :param timeout: Maximum time to wait for delivery (default: 15 minutes)
         :param on_phase: Called with each marketplace poll and result-file
             event, see :mod:`mech_client.domain.phases`
+        :param poll_schedule: See :mod:`mech_client.domain.delivery.poll`
         """
-        super().__init__(timeout or DEFAULT_TIMEOUT, on_phase)
+        super().__init__(timeout or DEFAULT_TIMEOUT, on_phase, poll_schedule)
         self.marketplace_contract = marketplace_contract
         self.ledger_api = ledger_api
 
@@ -161,6 +160,7 @@ class OnchainDeliveryWatcher(DeliveryWatcher):
         request_ids = [rid.removeprefix("0x") for rid in request_ids]
         request_ids_data: Dict[str, str] = {}
         prev_count = -1
+        delays = self._poll_delays()
         start_time = time.time()
 
         while True:
@@ -206,7 +206,7 @@ class OnchainDeliveryWatcher(DeliveryWatcher):
                 prev_count = current_count
 
             # Sleep once per polling cycle, not per request ID
-            await asyncio.sleep(WAIT_SLEEP)
+            await asyncio.sleep(next(delays))
 
             # Check timeout once per polling cycle
             elapsed_time = time.time() - start_time
@@ -304,6 +304,7 @@ class OnchainDeliveryWatcher(DeliveryWatcher):
         """
         results = {}
         prev_count = -1
+        delays = self._poll_delays()
         start_time = time.time()
 
         def get_logs(from_block_: int, to_block_: int) -> List:
@@ -363,7 +364,7 @@ class OnchainDeliveryWatcher(DeliveryWatcher):
                 prev_count = current_count
 
             from_block = latest_block + 1
-            await asyncio.sleep(WAIT_SLEEP)
+            await asyncio.sleep(next(delays))
             elapsed_time = time.time() - start_time
             if elapsed_time >= self.timeout:
                 logger.warning(

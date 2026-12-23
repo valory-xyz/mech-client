@@ -19,7 +19,7 @@
 
 """Tool data models."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
 
@@ -77,10 +77,16 @@ class MetadataRead:
     Attributes:
         document: The parsed metadata document, or None if unreadable
         error: Why the document could not be read, or None if it was read
+        service_id: The service the read was made for, as
+            ``ToolManager.read_tools_metadata`` sets it; None when unknown
+        uri: The metadata URI read from the chain, when one was read
     """
 
     document: Optional[Dict[str, Any]]
     error: Optional[str]
+    # provenance, left out of equality so two reads of one document still compare equal
+    service_id: Optional[int] = field(default=None, compare=False)
+    uri: Optional[str] = field(default=None, compare=False)
 
     def __post_init__(self) -> None:
         """Refuse a read with both a document and an error, or neither.
@@ -91,21 +97,35 @@ class MetadataRead:
             raise ValueError("a MetadataRead has exactly one of document or error")
 
     @classmethod
-    def ok(cls, document: Dict[str, Any]) -> "MetadataRead":
+    def ok(
+        cls,
+        document: Dict[str, Any],
+        service_id: Optional[int] = None,
+        uri: Optional[str] = None,
+    ) -> "MetadataRead":
         """
         Build a successful read.
 
         :param document: The parsed metadata document
+        :param service_id: The service the read was made for
+        :param uri: The metadata URI the document was read from
         :return: The read
         """
-        return cls(document, None)
+        return cls(document, None, service_id, uri)
 
     @classmethod
-    def failed(cls, error: str) -> "MetadataRead":
+    def failed(
+        cls,
+        error: str,
+        service_id: Optional[int] = None,
+        uri: Optional[str] = None,
+    ) -> "MetadataRead":
         """
         Build a failed read.
 
         :param error: Why the document could not be read
+        :param service_id: The service the read was made for
+        :param uri: The metadata URI, if it was read before the failure
         :return: The read
         """
-        return cls(None, error)
+        return cls(None, error, service_id, uri)

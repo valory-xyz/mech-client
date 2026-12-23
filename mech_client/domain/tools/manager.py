@@ -229,6 +229,57 @@ def claimed_operator(
     return block
 
 
+def identification_of(report: Any, mech_address: str, chain_id: int) -> Identification:
+    """
+    Read the identification outcome out of an earlier ``terms_report``.
+
+    The report is what ``ToolManager.terms_report`` (or ``mech_report`` /
+    ``mech_report_or_terms``, which extend it) returned. It must name this
+    mech (any case) and chain, and its identification keys must agree with
+    each other exactly as ``terms_report`` writes them: the Valory statement
+    only with ``valory_operated`` true, the identification note only when the
+    check could not tell.
+
+    :param report: An earlier terms report
+    :param mech_address: The mech the report must be for
+    :param chain_id: The chain the report must be for
+    :return: VALORY, NOT_VALORY or UNKNOWN, as the report records it
+    :raises ValueError: if it is not a dict, is for another mech or chain or
+        names none, or its identification keys are missing, of another type,
+        or contradict each other
+    """
+    if not isinstance(report, dict):
+        raise ValueError(
+            f"terms_report must be the dict terms_report() returns, "
+            f"got {type(report).__name__}"
+        )
+    mech, chain = report.get("mech"), report.get("chain_id")
+    if (
+        not isinstance(mech, str)
+        or mech.lower() != str(mech_address).lower()
+        or not isinstance(chain, int)
+        or isinstance(chain, bool)
+        or chain != chain_id
+    ):
+        raise ValueError(
+            f"terms_report is for mech {mech!r} on chain {chain!r}, not mech "
+            f"{mech_address} on chain {chain_id}"
+        )
+    valory = report.get("valory_operated")
+    terms = report.get("terms")
+    note = report.get("identification_note")
+    if valory is True and terms == VALORY_TERMS_NOTICE and note is None:
+        return Identification.VALORY
+    if valory is False and terms is None and note == IDENTIFICATION_NOTE:
+        return Identification.UNKNOWN
+    if valory is False and terms is None and note is None:
+        return Identification.NOT_VALORY
+    raise ValueError(
+        "terms_report is not a report terms_report() writes: "
+        "'valory_operated', 'terms' and 'identification_note' do not agree"
+    )
+
+
 def offchain_blocker(read: MetadataRead) -> Optional[str]:
     """
     Say why a mech cannot serve an off-chain request, or None if it can.
@@ -301,7 +352,8 @@ class ToolManager:
         """
         if not self._metadata_hash_deployed():
             return MetadataRead.failed(
-                f"metadata hash contract not deployed on {self.chain_config}"
+                f"metadata hash contract not deployed on {self.chain_config}",
+                service_id,
             )
 
         # packaging: a missing or broken ABI is a bug, not an unreadable document
@@ -317,17 +369,17 @@ class ToolManager:
             body = response.content
             if not manifest_matches_uri(metadata_uri, body):
                 logger.error(MANIFEST_HASH_NOTE.format(service_id=service_id))
-                return MetadataRead.failed(MANIFEST_HASH_CAUSE)
+                return MetadataRead.failed(MANIFEST_HASH_CAUSE, service_id)
             document = json.loads(body)
         except METADATA_READ_ERRORS as e:
             cause = redacted_cause(e)
             logger.error(f"Error fetching tools for service {service_id}: {cause}")
-            return MetadataRead.failed(cause)
+            return MetadataRead.failed(cause, service_id)
         if not isinstance(document, dict):
             cause = f"expected a JSON object, got {type(document).__name__}"
             logger.error(f"Unusable metadata for service {service_id}: {cause}")
-            return MetadataRead.failed(cause)
-        return MetadataRead.ok(document)
+            return MetadataRead.failed(cause, service_id)
+        return MetadataRead.ok(document, service_id, str(metadata_uri))
 
     def fetch_tools_metadata(self, service_id: int) -> Optional[Dict[str, Any]]:
         """
@@ -421,7 +473,12 @@ class ToolManager:
             return None
         return terms_url
 
-    def terms_report(self, mech_address: str, metadata: Any) -> Dict[str, Any]:
+    def terms_report(
+        self,
+        mech_address: str,
+        metadata: Any,
+        identification: Optional[Identification] = None,
+    ) -> Dict[str, Any]:
         """
         Say whose terms a request to this mech falls under.
 
@@ -431,14 +488,20 @@ class ToolManager:
 
         :param mech_address: The address of the mech about to be called
         :param metadata: The mech's already fetched metadata document, or None
-        :return: ``valory_operated`` always; ``terms`` for a Valory mech;
+        :param identification: The outcome of ``identify`` for this mech and
+            chain, already looked up; None looks it up (DNS)
+        :return: ``mech`` and ``chain_id`` (what the report is for) and
+            ``valory_operated`` always; ``terms`` for a Valory mech;
             ``identification_note`` when the check could not tell; and
             ``terms_url`` when the operator published a valid link
         """
         chain_id = self.mech_config.ledger_config.chain_id
-        identification = identify(mech_address, chain_id)
+        if identification is None:
+            identification = identify(mech_address, chain_id)
         report: Dict[str, Any] = {
-            "valory_operated": identification is Identification.VALORY
+            "mech": mech_address,
+            "chain_id": chain_id,
+            "valory_operated": identification is Identification.VALORY,
         }
         if identification is Identification.VALORY:
             report["terms"] = VALORY_TERMS_NOTICE

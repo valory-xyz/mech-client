@@ -49,6 +49,8 @@ from mech_client.domain.delivery import (
     OffchainDeliveryWatcher,
     OnchainDeliveryWatcher,
 )
+from mech_client.domain.delivery.poll import PollSchedule, validate_poll_schedule
+from mech_client.domain.identification import Identification
 from mech_client.domain.operator import read_expected_costs
 from mech_client.domain.payment import PaymentStrategyFactory
 from mech_client.domain.payment.addresses import DEPOSIT_PAYMENT_TYPES
@@ -61,7 +63,8 @@ from mech_client.domain.phases import (
 from mech_client.domain.request_id import explicit_request_digest, request_digest
 from mech_client.domain.signing import Signer
 from mech_client.domain.tools import ToolManager
-from mech_client.domain.tools.manager import payment_asset
+from mech_client.domain.tools.manager import identification_of, payment_asset
+from mech_client.domain.tools.models import MetadataRead
 from mech_client.infrastructure.blockchain.abi_loader import get_abi
 from mech_client.infrastructure.blockchain.contracts import get_contract
 from mech_client.infrastructure.blockchain.receipt_waiter import (
@@ -430,6 +433,120 @@ class MechInfo(NamedTuple):
     max_delivery_rate: int
 
 
+def _check_prior_reads(
+    mech_address: str,
+    mech_info: Optional[MechInfo],
+    tools_metadata: Optional[MetadataRead],
+    terms_report: Optional[Dict[str, Any]],
+    capped: bool,
+    chain_id: Optional[int],
+) -> Optional[Identification]:
+    """Refuse reads passed to ``send_request`` that are not what it would read.
+
+    :param mech_address: The priority mech the request goes to
+    :param mech_info: The caller's :class:`MechInfo`, or None
+    :param tools_metadata: The caller's :class:`MetadataRead`, or None
+    :param terms_report: The caller's earlier terms report, or None
+    :param capped: Whether ``max_price`` or ``max_cost`` was given
+    :param chain_id: The request's chain, which a terms report must name;
+        None when no report was passed
+    :return: The identification outcome the terms report records, or None
+    :raises ValueError: for a value of another kind, mech info for another
+        mech, or mech info with neither cap to bound a stale rate
+    """
+    _check_metadata_kind(tools_metadata)
+    if mech_info is not None:
+        if not capped:
+            raise ValueError(
+                "mech_info needs max_price or max_cost: its rate is used as "
+                "passed, and only a cap bounds what a stale one can cost"
+            )
+        if not isinstance(mech_info, MechInfo):
+            raise ValueError(
+                f"mech_info must be the MechInfo that mech_info() returns, "
+                f"got {type(mech_info).__name__}"
+            )
+        _, service_id, payment_type, rate = mech_info
+        if (
+            not isinstance(payment_type, PaymentType)
+            or not all(
+                isinstance(n, int) and not isinstance(n, bool)
+                for n in (service_id, rate)
+            )
+            or not 0 <= rate <= UINT256_MAX
+            or service_id < 0
+        ):
+            raise ValueError(
+                f"mech_info {mech_info!r} is not a MechInfo as mech_info() reads it"
+            )
+        if str(mech_info.mech).lower() != str(mech_address).lower():
+            raise ValueError(
+                f"mech_info is for mech {mech_info.mech}, not the priority mech "
+                f"{mech_address}"
+            )
+    if terms_report is None:
+        return None
+    return identification_of(terms_report, mech_address, cast(int, chain_id))
+
+
+def _check_metadata_kind(tools_metadata: Optional[MetadataRead]) -> None:
+    """Refuse a passed metadata read that is not one read_tools_metadata made.
+
+    :param tools_metadata: The caller's :class:`MetadataRead`, or None
+    :raises ValueError: if it is of another type or names no service id
+    """
+    if tools_metadata is None:
+        return
+    if not isinstance(tools_metadata, MetadataRead):
+        raise ValueError(
+            f"tools_metadata must be the MetadataRead that read_tools_metadata() "
+            f"returns, got {type(tools_metadata).__name__}"
+        )
+    read_for = tools_metadata.service_id
+    if not isinstance(read_for, int) or isinstance(read_for, bool):
+        raise ValueError(
+            "tools_metadata names no service_id: pass the MetadataRead that "
+            "read_tools_metadata(service_id) returns, which records it"
+        )
+
+
+def _check_read_matches(
+    tools_metadata: Optional[MetadataRead],
+    service_id: int,
+    terms_report: Optional[Dict[str, Any]],
+    metadata: Any,
+) -> None:
+    """Refuse passed reads that belong to another service or document.
+
+    :param tools_metadata: The caller's read, already checked by ``_check_prior_reads``
+    :param service_id: The mech's service id, as read or passed
+    :param terms_report: The caller's terms report, or None
+    :param metadata: The metadata document this request uses
+    :raises ValueError: if the read was made for another service, or the
+        report's ``terms_url`` differs from the one the document publishes
+    """
+    if tools_metadata is not None and tools_metadata.service_id != service_id:
+        raise ValueError(
+            f"tools_metadata was read for service {tools_metadata.service_id}, "
+            f"not the mech's service {service_id}"
+        )
+    # a report built without a document, or a request whose read failed, has
+    # nothing to compare; the notice is rebuilt from this request's document
+    if (
+        terms_report is None
+        or terms_report.get("terms_url") is None
+        or not isinstance(metadata, dict)
+    ):
+        return
+    published = ToolManager.extract_terms_url(metadata)
+    if terms_report.get("terms_url") != published:
+        raise ValueError(
+            f"terms_report gives terms_url {terms_report.get('terms_url')!r}, but "
+            f"the mech's metadata publishes {published!r}: it was made from "
+            f"another document"
+        )
+
+
 _HOOK_NEW, _HOOK_RECEIVED, _HOOK_POSTING = range(3)
 
 
@@ -671,7 +788,12 @@ class MarketplaceService(
         # Create IPFS client
         self.ipfs_client = IPFSClient()
 
-    def _log_terms_notice(self, mech_address: str, metadata: Any) -> None:
+    def _log_terms_notice(
+        self,
+        mech_address: str,
+        metadata: Any,
+        identification: Optional[Identification] = None,
+    ) -> None:
         """
         State whose terms apply before the request is signed.
 
@@ -683,8 +805,15 @@ class MarketplaceService(
 
         :param mech_address: The address of the mech about to be called
         :param metadata: The mech's already fetched metadata document, or None
+        :param identification: The identification outcome read from the
+            caller's earlier terms report, or None to look it up
         """
-        report = self.tool_manager.terms_report(mech_address, metadata)
+        if identification is None:
+            report = self.tool_manager.terms_report(mech_address, metadata)
+        else:
+            report = self.tool_manager.terms_report(
+                mech_address, metadata, identification=identification
+            )
         if report["valory_operated"]:
             logger.info(report["terms"])
             return
@@ -712,6 +841,10 @@ class MarketplaceService(
         on_request_id: Optional[Callable[[bytes, int], None]] = None,
         max_price: Optional[int] = None,
         on_phase: Optional[OnPhase] = None,
+        mech_info: Optional[MechInfo] = None,
+        tools_metadata: Optional[MetadataRead] = None,
+        poll_schedule: Optional[PollSchedule] = None,
+        terms_report: Optional[Dict[str, Any]] = None,
     ) -> RequestResult:
         """
         Send marketplace request(s) to mech(s).
@@ -769,6 +902,33 @@ class MarketplaceService(
             sent. ``None`` sets no cap; each auto-deposit keeps its
             ``_MAX_AUTO_DEPOSIT_RATIO`` bound either way.
         :param on_phase: Phase callback, see :mod:`mech_client.domain.phases`.
+        :param mech_info: The priority mech's :class:`MechInfo` as
+            :meth:`mech_info` returned it, to skip reading it again (three
+            contract calls). Its ``mech`` must be the priority mech. None
+            reads it, as before. Its ``max_delivery_rate`` is used as read:
+            on-chain it is the charge signed and, for native payment, the
+            value sent, so a rate below the mech's current one makes the
+            transaction revert and one above it pays more; off-chain it is the
+            cap signed when ``max_cost`` is None. Only ``max_price`` and
+            ``max_cost`` bound what a stale rate can cost, so a ``mech_info``
+            passed without either is refused. Pass a fresh read.
+        :param tools_metadata: The :class:`MetadataRead` that
+            ``tool_manager.read_tools_metadata(service_id)`` returned for the
+            mech's service, to skip reading it again (a contract call and a
+            manifest fetch). The tool check, the derived cap, the terms link
+            and the off-chain URL come from it. Re-checked here: its type and
+            its ``service_id``, which must be the mech's (a read with none is
+            refused). Not re-checked: that the document still hashes to the
+            CID (``read_tools_metadata`` checked that when it read it, and a
+            caller-built read skips it) and that the service's on-chain
+            metadata URI has not changed since. A failed read passed here is
+            treated as a failed read. None reads it, as before.
+        :param poll_schedule: The delivery watcher's poll schedule, see
+            :mod:`mech_client.domain.delivery.poll`
+        :param terms_report: A ``tool_manager.terms_report`` (or
+            ``mech_report``) result for this mech and chain, to skip the
+            identification DNS lookups; see "Price cap, mech info and RPC"
+            in the README for what is checked. None looks it up.
         :return: A :class:`RequestResult` with ``tx_hash`` and ``receipt``
             (both ``None`` on the offchain path, which has no transaction),
             ``request_ids``, and ``deliveries`` mapping each request ID to a
@@ -834,19 +994,38 @@ class MarketplaceService(
             not isinstance(max_price, int) or isinstance(max_price, bool)
         ):
             raise ValueError(f"max_price {max_price!r} must be an integer")
+        poll_schedule = validate_poll_schedule(poll_schedule)
 
         marketplace_contract = self.marketplace_contract()
 
         priority_mech_address = priority_mech or self.mech_config.priority_mech_address
         if not priority_mech_address:
             raise ValueError("No priority mech address specified")
-        info = self.mech_info(priority_mech_address)
+        identification = _check_prior_reads(
+            priority_mech_address,
+            mech_info,
+            tools_metadata,
+            terms_report,
+            capped=max_price is not None or max_cost is not None,
+            chain_id=(
+                None
+                if terms_report is None
+                else self.mech_config.ledger_config.chain_id
+            ),
+        )
+        info = self.mech_info(priority_mech_address) if mech_info is None else mech_info
         _, service_id, payment_type, advertised_max = info
 
         # One metadata read per request: the tool check, the terms notice, the
         # expected costs and the offchain URL lookup all derive from this document.
-        read = self.tool_manager.read_tools_metadata(service_id)
+        read = (
+            self.tool_manager.read_tools_metadata(service_id)
+            if tools_metadata is None
+            else tools_metadata
+        )
         metadata = read.document
+        # a passed read was not fetched: these run before it is used
+        _check_read_matches(tools_metadata, service_id, terms_report, metadata)
         self._validate_tools(tools, service_id, metadata)
         max_delivery_rate = self._resolve_signed_rate(
             tools=tools,
@@ -869,7 +1048,7 @@ class MarketplaceService(
 
         response_timeout = RESPONSE_TIMEOUT_SECONDS
 
-        self._log_terms_notice(priority_mech_address, metadata)
+        self._log_terms_notice(priority_mech_address, metadata, identification)
 
         # Branch between on-chain and off-chain flows
         if use_offchain:
@@ -897,6 +1076,7 @@ class MarketplaceService(
                 max_price=max_price,
                 fallback_rate=advertised_max if max_cost is None else None,
                 on_phase=on_phase,
+                poll_schedule=poll_schedule,
             )
 
         # On-chain flow
@@ -997,7 +1177,11 @@ class MarketplaceService(
         # Watch for on-chain delivery (scan from tx block to catch all Deliver events)
         logger.info("Waiting for mech delivery...")
         watcher = OnchainDeliveryWatcher(
-            marketplace_contract, self.ledger_api, timeout, on_phase=on_phase
+            marketplace_contract,
+            self.ledger_api,
+            timeout,
+            on_phase=on_phase,
+            poll_schedule=poll_schedule,
         )
         tx_block = receipt.get("blockNumber")
         results = await watcher.watch(request_ids, from_block=tx_block)
@@ -1119,6 +1303,7 @@ class MarketplaceService(
         max_price: Optional[int] = None,
         fallback_rate: Optional[int] = None,
         on_phase: Optional[OnPhase] = None,
+        poll_schedule: Optional[PollSchedule] = None,
     ) -> OffchainRequestResult:
         """
         Send offchain request to mech HTTP endpoint.
@@ -1151,6 +1336,8 @@ class MarketplaceService(
             explicit nonces has pricing off and charges the full signed cap,
             so the sequential resend signs the lower of the two.
         :param on_phase: Phase callback (see ``send_request``)
+        :param poll_schedule: The waits between delivery polls (see
+            ``send_request``)
         :return: Dictionary with request results
         """
         logger.info("Sending offchain mech marketplace request...")
@@ -1361,7 +1548,12 @@ class MarketplaceService(
 
         # Watch for offchain delivery
         logger.info("Waiting for offchain mech marketplace deliver...")
-        watcher = OffchainDeliveryWatcher(mech_offchain_url, timeout, on_phase=on_phase)
+        watcher = OffchainDeliveryWatcher(
+            mech_offchain_url,
+            timeout,
+            on_phase=on_phase,
+            poll_schedule=poll_schedule,
+        )
         results = await watcher.watch(request_ids_hex)
 
         return {

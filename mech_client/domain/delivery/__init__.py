@@ -30,6 +30,11 @@ from mech_client.domain.delivery.models import (
 )
 from mech_client.domain.delivery.offchain_watcher import OffchainDeliveryWatcher
 from mech_client.domain.delivery.onchain_watcher import OnchainDeliveryWatcher
+from mech_client.domain.delivery.poll import (
+    FAST_POLL_SCHEDULE,
+    MIN_POLL_SECONDS,
+    PollSchedule,
+)
 
 __all__ = [
     "ChatReport",
@@ -44,4 +49,7 @@ __all__ = [
     "RunFailure",
     "DEFAULT_TIMEOUT",
     "WAIT_SLEEP",
+    "FAST_POLL_SCHEDULE",
+    "MIN_POLL_SECONDS",
+    "PollSchedule",
 ]
