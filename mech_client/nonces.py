@@ -37,8 +37,9 @@ a stale or duplicate nonce), and settlement rebuilds every id from
   are the exception, each because the mech holds nothing at that nonce: a
   503 that still stands after ``gap_retries`` resends, which admitted
   nothing; a 402 for the reserved nonce whose auto top-up was refused
-  before any approval or deposit was sent (a refused amount or an
-  insufficient balance: ``OffchainTopUpFailed.deposit_sent`` False), with
+  before any approval or deposit was sent (an unsupported payment type, a
+  refused amount or an insufficient balance:
+  ``OffchainTopUpFailed.deposit_sent`` False), with
   no deposit from an earlier resend, since the request was never POSTed
   again; and a delivery carrying status ``rejected``, which the mech
   discarded without settling (``NonceAllocator.rejected``). A rejected
@@ -1139,10 +1140,8 @@ def is_rejected(delivery: Optional[DeliveryResult]) -> bool:
     The rule ``send_with_nonce`` uses to answer a delivery ``rejected``, and
     the one to use when picking the ``(nonce, salt)`` pairs to pass to
     ``NonceAllocator.rejected``: the delivery came inline (``url`` is None)
-    and its ``data`` is a dict whose ``status`` is ``"rejected"``. The mech
-    answers a rejection inline, with no result file to read, so a delivery
-    read from a result file is a settled request's tool output and its own
-    ``status`` is not the mech's. A missing delivery, or ``data`` that is
+    and its ``data`` is a dict whose ``status`` is ``"rejected"``. A
+    delivery read from a result file, a missing delivery, or ``data`` that is
     not a dict, is not one. ``is_rejected_envelope`` applies the same rule
     to a delivery's ``data`` and ``url``.
 

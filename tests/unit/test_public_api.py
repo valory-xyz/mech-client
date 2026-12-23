@@ -25,7 +25,7 @@ from mech_client.domain.delivery import chat, models as delivery_models
 from mech_client.domain.payment import addresses
 from mech_client.domain.request_id import request_digest
 from mech_client.domain.tools import manager, models
-from mech_client.services import marketplace_service
+from mech_client.services import deposit_service, marketplace_service
 
 
 def test_the_off_chain_payer_api_is_exported() -> None:
@@ -60,6 +60,7 @@ def test_the_off_chain_payer_api_is_exported() -> None:
         "FAULT_CLIENT": delivery_models.FAULT_CLIENT,
         "FAULT_MECH": delivery_models.FAULT_MECH,
         "NonceMode": marketplace_service.NonceMode,
+        "InsufficientDepositBalance": deposit_service.InsufficientDepositBalance,
         "read_expected_costs": operator.read_expected_costs,
     }
     for name, value in expected.items():
