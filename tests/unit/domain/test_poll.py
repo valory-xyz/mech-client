@@ -35,7 +35,11 @@ from mech_client.domain.delivery import (
     OnchainDeliveryWatcher,
 )
 from mech_client.domain.delivery.base import DeliveryWatcher
-from mech_client.domain.delivery.poll import poll_delays, validate_poll_schedule
+from mech_client.domain.delivery.poll import (
+    MAX_POLL_SCHEDULE_LENGTH,
+    poll_delays,
+    validate_poll_schedule,
+)
 
 OFFCHAIN = "mech_client.domain.delivery.offchain_watcher"
 ONCHAIN = "mech_client.domain.delivery.onchain_watcher"
@@ -92,6 +96,11 @@ class TestValidatePollSchedule:
             (-1.0,),
             (WAIT_SLEEP + 0.001,),
             (0.5, 10.0),
+            (0.1,),
+            (1.0,),
+            (0.5, 1.0),
+            (3.0, 0.5),
+            (0.5,) * 8 + (WAIT_SLEEP,),
             (float("nan"),),
             (float("inf"),),
             (True,),
@@ -100,7 +109,7 @@ class TestValidatePollSchedule:
         ],
     )
     def test_anything_else_is_refused(self, schedule: Any) -> None:
-        """Empty, non-sequence, out of range, non-finite and non-number waits."""
+        """Empty, too long, not ending at WAIT_SLEEP, out of range or not numbers."""
         with pytest.raises(ValueError, match="poll_schedule"):
             validate_poll_schedule(schedule)
 
@@ -116,9 +125,13 @@ class TestPollDelays:
         """0.5, 1, 2, then the default interval forever."""
         assert _first(FAST_POLL_SCHEDULE, 7) == [0.5, 1.0, 2.0, 3.0, 3.0, 3.0, 3.0]
 
-    def test_a_single_wait_repeats(self) -> None:
-        """A one-wait schedule is a fixed, shorter interval."""
-        assert _first((1.0,), 3) == [1.0, 1.0, 1.0]
+    def test_every_schedule_settles_at_the_default(self) -> None:
+        """The longest allowed fast prefix still ends at WAIT_SLEEP, forever."""
+        longest = (MIN_POLL_SECONDS,) * (MAX_POLL_SCHEDULE_LENGTH - 1) + (WAIT_SLEEP,)
+
+        assert validate_poll_schedule(longest) == longest
+        assert _first(longest, 10)[-3:] == [WAIT_SLEEP] * 3
+        assert _first((WAIT_SLEEP,), 3) == [WAIT_SLEEP] * 3
 
     def test_the_fast_schedule_is_exported(self) -> None:
         """Callers can import it from mech_client itself."""

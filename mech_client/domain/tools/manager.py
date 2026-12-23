@@ -338,7 +338,8 @@ class ToolManager:
         """
         if not self._metadata_hash_deployed():
             return MetadataRead.failed(
-                f"metadata hash contract not deployed on {self.chain_config}"
+                f"metadata hash contract not deployed on {self.chain_config}",
+                service_id,
             )
 
         # packaging: a missing or broken ABI is a bug, not an unreadable document
@@ -354,17 +355,17 @@ class ToolManager:
             body = response.content
             if not manifest_matches_uri(metadata_uri, body):
                 logger.error(MANIFEST_HASH_NOTE.format(service_id=service_id))
-                return MetadataRead.failed(MANIFEST_HASH_CAUSE)
+                return MetadataRead.failed(MANIFEST_HASH_CAUSE, service_id)
             document = json.loads(body)
         except METADATA_READ_ERRORS as e:
             cause = redacted_cause(e)
             logger.error(f"Error fetching tools for service {service_id}: {cause}")
-            return MetadataRead.failed(cause)
+            return MetadataRead.failed(cause, service_id)
         if not isinstance(document, dict):
             cause = f"expected a JSON object, got {type(document).__name__}"
             logger.error(f"Unusable metadata for service {service_id}: {cause}")
-            return MetadataRead.failed(cause)
-        return MetadataRead.ok(document)
+            return MetadataRead.failed(cause, service_id)
+        return MetadataRead.ok(document, service_id, str(metadata_uri))
 
     def fetch_tools_metadata(self, service_id: int) -> Optional[Dict[str, Any]]:
         """

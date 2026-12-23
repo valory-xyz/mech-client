@@ -35,12 +35,20 @@ from mech_client.domain.tools.models import MetadataRead
 from mech_client.infrastructure.config import PaymentType
 from mech_client.infrastructure.config.chain_config import LedgerConfig
 from mech_client.services.marketplace_service import MarketplaceService, MechInfo
+from tests.unit.services.test_marketplace_service import (
+    _honest,
+    _mock_http_response,
+    _real_signing_signer,
+)
 
 SERVICE = "mech_client.services.marketplace_service"
+MANAGER = "mech_client.domain.tools.manager"
+# a max_price far above any rate here: passing mech_info needs a cap
+LOOSE_CAP = 10**30
 MECH = "0x" + "9" * 40
 OFFCHAIN_URL = "https://mech.example"
 INFO = MechInfo(MECH, 7, PaymentType.NATIVE, 10**15)
-READ = MetadataRead.ok({"url": OFFCHAIN_URL})
+READ = MetadataRead.ok({"url": OFFCHAIN_URL}, 7, "https://gateway/ipfs/f017012200")
 
 
 def _mech_config() -> MagicMock:
@@ -102,6 +110,8 @@ async def _send_offchain(
     service: MarketplaceService, mech_contract: MagicMock, **kwargs: Any
 ) -> AsyncMock:
     """Send one off-chain prompt through the real mech_info; return the send stub."""
+    if "mech_info" in kwargs and "max_cost" not in kwargs:
+        kwargs.setdefault("max_price", LOOSE_CAP)
     with (
         patch.object(service, "marketplace_contract"),
         patch(f"{SERVICE}.get_contract", return_value=mech_contract),
@@ -193,7 +203,7 @@ class TestPriorReads:
     ) -> None:
         """The URL, payment type and fallback cap come from what was passed."""
         info = MechInfo(MECH, 7, PaymentType.USDC_TOKEN, 1234)
-        read = MetadataRead.ok({"url": "https://passed.example"})
+        read = MetadataRead.ok({"url": "https://passed.example"}, 7)
 
         send = await _send_offchain(
             service, _mech_contract(), mech_info=info, tools_metadata=read
@@ -216,7 +226,7 @@ class TestPriorReads:
                 service,
                 _mech_contract(),
                 mech_info=INFO,
-                tools_metadata=MetadataRead.failed("Timeout: slow"),
+                tools_metadata=MetadataRead.failed("Timeout: slow", 7),
             )
         service.tool_manager.read_tools_metadata.assert_not_called()
 
@@ -258,7 +268,23 @@ class TestPriorReads:
             ({"mech_info": INFO._replace(service_id="7")}, "not a MechInfo"),
             ({"mech_info": INFO._replace(max_delivery_rate=-1)}, "not a MechInfo"),
             ({"mech_info": INFO._replace(max_delivery_rate=2**256)}, "not a MechInfo"),
+            ({"mech_info": INFO._replace(service_id=-1)}, "not a MechInfo"),
             ({"tools_metadata": {"url": OFFCHAIN_URL}}, "must be the MetadataRead"),
+            (
+                {"tools_metadata": MetadataRead.ok({"url": OFFCHAIN_URL})},
+                "names no service_id",
+            ),
+            (
+                {"tools_metadata": MetadataRead.failed("Timeout: slow")},
+                "names no service_id",
+            ),
+            (
+                {
+                    "mech_info": INFO,
+                    "tools_metadata": MetadataRead.ok({"url": OFFCHAIN_URL}, 8),
+                },
+                "read for service 8, not the mech's service 7",
+            ),
         ],
     )
     async def test_values_of_another_kind_are_refused_before_any_read(
@@ -273,10 +299,247 @@ class TestPriorReads:
         assert sum(_view_calls(contract).values()) == 0
         service.tool_manager.read_tools_metadata.assert_not_called()
 
+    @pytest.mark.asyncio
+    async def test_mech_info_without_a_cap_is_refused_before_any_read(
+        self, service: MarketplaceService
+    ) -> None:
+        """Neither max_price nor max_cost: nothing would bound a stale rate."""
+        contract = _mech_contract()
+
+        with (
+            patch.object(service, "marketplace_contract"),
+            patch(f"{SERVICE}.get_contract", return_value=contract),
+            pytest.raises(ValueError, match="needs max_price or max_cost"),
+        ):
+            await service.send_request(
+                prompts=("a",), tools=("t",), use_offchain=True, mech_info=INFO
+            )
+
+        assert sum(_view_calls(contract).values()) == 0
+        service.tool_manager.read_tools_metadata.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_max_cost_alone_is_cap_enough(
+        self, service: MarketplaceService
+    ) -> None:
+        """max_cost alone satisfies the guard, and is the cap signed off-chain."""
+        send = await _send_offchain(
+            service, _mech_contract(), mech_info=INFO, tools_metadata=READ, max_cost=5
+        )
+
+        assert send.call_args.kwargs["max_delivery_rate"] == 5
+
+    @pytest.mark.asyncio
+    async def test_a_read_for_another_service_than_the_fresh_one_is_refused(
+        self, service: MarketplaceService
+    ) -> None:
+        """Without mech_info, the read is checked against the freshly read service."""
+        contract = _mech_contract()  # serviceId() answers 7
+
+        with (
+            patch.object(service, "_validate_tools") as validate,
+            pytest.raises(ValueError, match="read for service 8, not the mech's service 7"),
+        ):
+            await _send_offchain(
+                service, contract, tools_metadata=MetadataRead.ok(READ.document, 8)
+            )
+
+        assert sum(_view_calls(contract).values()) == 3
+        validate.assert_not_called()
+
+    def test_read_tools_metadata_records_the_service_and_uri(self) -> None:
+        """A real read carries its service id and URI; failed reads their service id."""
+        manager = ToolManager.__new__(ToolManager)
+        manager.chain_config = "gnosis"
+        manager.mech_config = _mech_config()
+        manager.mech_config.complementary_metadata_hash_address = "0x" + "1" * 40
+        manager.ledger_api = MagicMock()
+        body = b'{"url": "https://mech.example"}'
+        response = MagicMock(content=body)
+        contract = MagicMock()
+        contract.functions.tokenURI.return_value.call.return_value = "ipfs://x"
+
+        with (
+            patch(f"{MANAGER}.get_contract", return_value=contract),
+            patch(f"{MANAGER}.requests.get", return_value=response),
+            patch(f"{MANAGER}.manifest_matches_uri", return_value=True),
+        ):
+            read = manager.read_tools_metadata(7)
+        with (
+            patch(f"{MANAGER}.get_contract", return_value=contract),
+            patch(f"{MANAGER}.requests.get", return_value=response),
+            patch(f"{MANAGER}.manifest_matches_uri", return_value=False),
+            patch(f"{MANAGER}.logger"),
+        ):
+            mismatch = manager.read_tools_metadata(7)
+
+        assert (read.service_id, read.uri) == (7, "ipfs://x")
+        assert read.document == {"url": "https://mech.example"}
+        assert (mismatch.service_id, mismatch.document) == (7, None)
+
+
+class TestPriorReadsEndToEnd:
+    """With prior reads, the per-request reads and checks still run, unmocked."""
+
+    @pytest.mark.asyncio
+    async def test_nonce_and_request_id_reads_still_run(
+        self, service: MarketplaceService
+    ) -> None:
+        """mapNonces and getRequestId are read; the POST goes to the passed URL."""
+        service.signer = _real_signing_signer()
+        marketplace = _honest(MagicMock())
+        marketplace.functions.mapNonces.return_value.call.return_value = 5
+        mech_contract = _mech_contract()
+        watcher = MagicMock()
+        watcher.return_value.watch = AsyncMock(return_value={})
+
+        with (
+            patch.object(service, "marketplace_contract", return_value=marketplace),
+            patch(f"{SERVICE}.get_contract", return_value=mech_contract),
+            patch(
+                "mech_client.infrastructure.ipfs.metadata.fetch_ipfs_hash",
+                return_value=("0x" + "b" * 64, "full-hash", '{"prompt":"a"}'),
+            ),
+            patch(
+                f"{SERVICE}.requests.post", return_value=_mock_http_response(200)
+            ) as post,
+            patch(f"{SERVICE}.OffchainDeliveryWatcher", watcher),
+        ):
+            result = await service.send_request(
+                prompts=("a",),
+                tools=("t",),
+                use_offchain=True,
+                nonces=[5],
+                mech_info=INFO,
+                tools_metadata=READ,
+                max_price=LOOSE_CAP,
+            )
+
+        views = marketplace.functions
+        views.mapNonces.return_value.call.assert_called_once_with()
+        assert views.getRequestId.call_count == 1
+        assert views.getRequestId.call_args.args[3] == INFO.max_delivery_rate
+        assert sum(_view_calls(mech_contract).values()) == 0
+        service.tool_manager.read_tools_metadata.assert_not_called()
+        posted_to = post.call_args.kwargs.get("url") or post.call_args.args[0]
+        assert posted_to == f"{OFFCHAIN_URL}/send_signed_requests"
+        assert post.call_args.kwargs["data"]["nonce"] == 5
+        assert result["nonces"] == [5]
+        # the terms notice is built from the document passed in
+        service.tool_manager.terms_report.assert_called_once_with(
+            MECH, READ.document
+        )
+
+    @pytest.mark.asyncio
+    async def test_the_terms_check_uses_the_fresh_document_when_none_is_passed(
+        self, service: MarketplaceService
+    ) -> None:
+        """Without tools_metadata, the notice is built from the document just read."""
+        fresh = MetadataRead.ok({"url": OFFCHAIN_URL, "termsUrl": "https://f.test"}, 7)
+        service.tool_manager.read_tools_metadata.return_value = fresh
+
+        await _send_offchain(service, _mech_contract(), mech_info=INFO)
+
+        service.tool_manager.terms_report.assert_called_once_with(
+            MECH, fresh.document
+        )
+
+
+class TestPriorReadsOnchain:
+    """On-chain, a passed rate is the charge: the caps bind it and it is what is paid."""
+
+    async def _send(
+        self, service: MarketplaceService, info: MechInfo, prompts: int, **kwargs: Any
+    ) -> Tuple[MagicMock, MagicMock]:
+        """Send on-chain with prior reads; return the executor and payment strategy."""
+        kwargs.setdefault("max_price", LOOSE_CAP)
+        executor = MagicMock()
+        executor.get_sender_address.return_value = "0x" + "a" * 40
+        executor.execute_transaction.return_value = "0x" + "1" * 64
+        service.executor = executor
+        strategy = MagicMock()
+        strategy.check_balance.return_value = True
+        strategy.approve_if_needed.return_value = "0x" + "2" * 64
+        watcher = MagicMock()
+        watcher.return_value.watch = AsyncMock(return_value={})
+        with (
+            patch.object(service, "marketplace_contract"),
+            patch(f"{SERVICE}.PaymentStrategyFactory.create", return_value=strategy),
+            patch(f"{SERVICE}.push_metadata_to_ipfs", return_value=("0x2", "x")),
+            patch(f"{SERVICE}.wait_for_receipt", return_value={"status": 1}),
+            patch(f"{SERVICE}.watch_for_marketplace_request_ids", return_value=[]),
+            patch(f"{SERVICE}.OnchainDeliveryWatcher", watcher),
+        ):
+            await service.send_request(
+                prompts=("a",) * prompts,
+                tools=("t",) * prompts,
+                mech_info=info,
+                tools_metadata=READ,
+                **kwargs,
+            )
+        return executor, strategy
+
+    @pytest.mark.asyncio
+    async def test_native_value_is_the_passed_rate_times_prompts(
+        self, service: MarketplaceService
+    ) -> None:
+        """The transaction signs the passed rate and sends rate x n."""
+        executor, _ = await self._send(service, INFO, 3)
+
+        kwargs = executor.execute_transaction.call_args.kwargs
+        assert kwargs["method_args"]["maxDeliveryRate"] == INFO.max_delivery_rate
+        assert kwargs["tx_args"]["value"] == 3 * INFO.max_delivery_rate
+
+    @pytest.mark.asyncio
+    async def test_token_approval_is_the_passed_rate_times_prompts(
+        self, service: MarketplaceService
+    ) -> None:
+        """A token mech is approved exactly rate x n, and no value is sent."""
+        info = INFO._replace(payment_type=PaymentType.USDC_TOKEN, max_delivery_rate=250)
+
+        executor, strategy = await self._send(service, info, 2)
+
+        assert strategy.approve_if_needed.call_args.kwargs["amount"] == 500
+        assert executor.execute_transaction.call_args.kwargs["tx_args"]["value"] == 0
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("kwargs", "message"),
+        [
+            ({"max_cost": INFO.max_delivery_rate - 1}, "above the"),
+            ({"max_price": 2 * INFO.max_delivery_rate - 1}, "above max_price"),
+        ],
+        ids=["max_cost", "max_price"],
+    )
+    async def test_the_caps_refuse_a_passed_rate_before_approve_or_tx(
+        self, service: MarketplaceService, kwargs: Dict[str, Any], message: str
+    ) -> None:
+        """A passed rate over max_cost or max_price stops before any approve or tx."""
+        info = INFO._replace(payment_type=PaymentType.USDC_TOKEN)
+        executor = MagicMock()
+        service.executor = executor
+        strategy = MagicMock()
+
+        with (
+            patch.object(service, "marketplace_contract"),
+            patch(f"{SERVICE}.PaymentStrategyFactory.create", return_value=strategy),
+            pytest.raises(ValueError, match=message),
+        ):
+            await service.send_request(
+                prompts=("a", "b"),
+                tools=("t", "t"),
+                mech_info=info,
+                tools_metadata=READ,
+                **kwargs,
+            )
+
+        strategy.approve_if_needed.assert_not_called()
+        executor.execute_transaction.assert_not_called()
+
 
 IDENTIFICATION = "mech_client.domain.identification"
 OPERATOR_TERMS = "https://operator.test/terms"
-TERMS_READ = MetadataRead.ok({"url": OFFCHAIN_URL, "termsUrl": OPERATOR_TERMS})
+TERMS_READ = MetadataRead.ok({"url": OFFCHAIN_URL, "termsUrl": OPERATOR_TERMS}, 7)
 
 
 def _resolver(outcome: str) -> MagicMock:
@@ -362,7 +625,7 @@ class TestTermsReport:
         _real_terms(service)
         report = {
             "valory_operated": False,
-            "terms_url": "https://elsewhere.test/terms",
+            "terms_url": OPERATOR_TERMS,
             "report_note": "only the terms are reported",
             "delivery": {},
             "payment": {},
@@ -373,11 +636,45 @@ class TestTermsReport:
         )
 
         lookups.assert_not_called()
-        # the link comes from the document this request uses, not the report
         assert (
             call(f"The operator of this Mech publishes terms at {OPERATOR_TERMS}")
             in info
         )
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "terms_url", ["https://elsewhere.test/terms", None], ids=["other", "none"]
+    )
+    async def test_a_report_from_another_document_is_refused_before_sending(
+        self, service: MarketplaceService, terms_url: Optional[str]
+    ) -> None:
+        """A report whose terms link is not the request's document's stops the send."""
+        _real_terms(service)
+        report: Dict[str, Any] = {"valory_operated": False}
+        if terms_url is not None:
+            report["terms_url"] = terms_url
+        lookups = _resolver("not_valory")
+
+        with (
+            patch(f"{IDENTIFICATION}.socket.getaddrinfo", lookups),
+            patch.object(service, "marketplace_contract"),
+            patch.object(
+                service, "_send_offchain_request", new_callable=AsyncMock
+            ) as send,
+            pytest.raises(ValueError, match="made from another document"),
+        ):
+            await service.send_request(
+                prompts=("a",),
+                tools=("t",),
+                use_offchain=True,
+                mech_info=INFO,
+                tools_metadata=TERMS_READ,
+                terms_report=report,
+                max_price=LOOSE_CAP,
+            )
+
+        send.assert_not_called()
+        lookups.assert_not_called()
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize(
@@ -486,6 +783,7 @@ class TestPollSchedule:
                 mech_info=INFO,
                 tools_metadata=READ,
                 poll_schedule=schedule,
+                max_price=LOOSE_CAP,
             )
 
         assert watcher_cls.call_args.kwargs["poll_schedule"] == schedule

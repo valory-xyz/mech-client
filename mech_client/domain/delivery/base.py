@@ -50,9 +50,7 @@ class DeliveryWatcher(ABC):  # pylint: disable=too-few-public-methods
         :param timeout: Maximum time to wait for delivery (seconds)
         :param on_phase: Called with each poll and result-file event, see
             :mod:`mech_client.domain.phases`
-        :param poll_schedule: The waits between polls, the last one repeated,
-            see :mod:`mech_client.domain.delivery.poll`; None waits
-            ``WAIT_SLEEP`` seconds every time
+        :param poll_schedule: See :mod:`mech_client.domain.delivery.poll`
         """
         self.timeout = timeout
         self.on_phase = on_phase

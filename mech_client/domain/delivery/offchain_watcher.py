@@ -111,9 +111,7 @@ class OffchainDeliveryWatcher(
         :param timeout: Maximum time to wait for delivery (seconds)
         :param on_phase: Called with each poll and result-file event, see
             :mod:`mech_client.domain.phases`
-        :param poll_schedule: The waits between polls, see
-            :mod:`mech_client.domain.delivery.poll`; None polls every
-            ``WAIT_SLEEP`` seconds
+        :param poll_schedule: See :mod:`mech_client.domain.delivery.poll`
         """
         super().__init__(timeout, on_phase, poll_schedule)
         self.mech_offchain_url = mech_offchain_url.rstrip("/")

@@ -73,10 +73,7 @@ class OnchainDeliveryWatcher(DeliveryWatcher):
         :param timeout: Maximum time to wait for delivery (default: 15 minutes)
         :param on_phase: Called with each marketplace poll and result-file
             event, see :mod:`mech_client.domain.phases`
-        :param poll_schedule: The waits between polls, see
-            :mod:`mech_client.domain.delivery.poll`; None polls every
-            ``WAIT_SLEEP`` seconds. The marketplace poll and the Deliver-event
-            scan each start it afresh.
+        :param poll_schedule: See :mod:`mech_client.domain.delivery.poll`
         """
         super().__init__(timeout or DEFAULT_TIMEOUT, on_phase, poll_schedule)
         self.marketplace_contract = marketplace_contract

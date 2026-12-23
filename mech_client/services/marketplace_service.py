@@ -421,15 +421,27 @@ def _check_prior_reads(
     mech_address: str,
     mech_info: Optional[MechInfo],
     tools_metadata: Optional[MetadataRead],
-) -> None:
+    terms_report: Optional[Dict[str, Any]],
+    capped: bool,
+) -> Optional[Identification]:
     """Refuse reads passed to ``send_request`` that are not what it would read.
 
     :param mech_address: The priority mech the request goes to
     :param mech_info: The caller's :class:`MechInfo`, or None
     :param tools_metadata: The caller's :class:`MetadataRead`, or None
-    :raises ValueError: for a value of another kind, or mech info for another mech
+    :param terms_report: The caller's earlier terms report, or None
+    :param capped: Whether ``max_price`` or ``max_cost`` was given
+    :return: The identification outcome the terms report records, or None
+    :raises ValueError: for a value of another kind, mech info for another
+        mech, or mech info with neither cap to bound a stale rate
     """
+    _check_metadata_kind(tools_metadata)
     if mech_info is not None:
+        if not capped:
+            raise ValueError(
+                "mech_info needs max_price or max_cost: its rate is used as "
+                "passed, and only a cap bounds what a stale one can cost"
+            )
         if not isinstance(mech_info, MechInfo):
             raise ValueError(
                 f"mech_info must be the MechInfo that mech_info() returns, "
@@ -443,6 +455,7 @@ def _check_prior_reads(
                 for n in (service_id, rate)
             )
             or not 0 <= rate <= UINT256_MAX
+            or service_id < 0
         ):
             raise ValueError(
                 f"mech_info {mech_info!r} is not a MechInfo as mech_info() reads it"
@@ -452,10 +465,58 @@ def _check_prior_reads(
                 f"mech_info is for mech {mech_info.mech}, not the priority mech "
                 f"{mech_address}"
             )
-    if tools_metadata is not None and not isinstance(tools_metadata, MetadataRead):
+    return None if terms_report is None else identification_of(terms_report)
+
+
+def _check_metadata_kind(tools_metadata: Optional[MetadataRead]) -> None:
+    """Refuse a passed metadata read that is not one read_tools_metadata made.
+
+    :param tools_metadata: The caller's :class:`MetadataRead`, or None
+    :raises ValueError: if it is of another type or names no service id
+    """
+    if tools_metadata is None:
+        return
+    if not isinstance(tools_metadata, MetadataRead):
         raise ValueError(
             f"tools_metadata must be the MetadataRead that read_tools_metadata() "
             f"returns, got {type(tools_metadata).__name__}"
+        )
+    read_for = tools_metadata.service_id
+    if not isinstance(read_for, int) or isinstance(read_for, bool):
+        raise ValueError(
+            "tools_metadata names no service_id: pass the MetadataRead that "
+            "read_tools_metadata(service_id) returns, which records it"
+        )
+
+
+def _check_read_matches(
+    tools_metadata: Optional[MetadataRead],
+    service_id: int,
+    terms_report: Optional[Dict[str, Any]],
+    metadata: Any,
+) -> None:
+    """Refuse passed reads that belong to another service or document.
+
+    :param tools_metadata: The caller's read, already checked by ``_check_prior_reads``
+    :param service_id: The mech's service id, as read or passed
+    :param terms_report: The caller's terms report, or None
+    :param metadata: The metadata document this request uses
+    :raises ValueError: if the read was made for another service, or the
+        report's ``terms_url`` differs from the one the document publishes
+    """
+    if tools_metadata is not None and tools_metadata.service_id != service_id:
+        raise ValueError(
+            f"tools_metadata was read for service {tools_metadata.service_id}, "
+            f"not the mech's service {service_id}"
+        )
+    if terms_report is None:
+        return
+    published = ToolManager.extract_terms_url(metadata)
+    if terms_report.get("terms_url") != published:
+        raise ValueError(
+            f"terms_report gives terms_url {terms_report.get('terms_url')!r}, but "
+            f"the mech's metadata publishes {published!r}: it was made from "
+            f"another document"
         )
 
 
@@ -704,8 +765,6 @@ class MarketplaceService(
         if identification is None:
             report = self.tool_manager.terms_report(mech_address, metadata)
         else:
-            # the notice is rebuilt by the same code from the same document;
-            # only the DNS lookup is taken from the caller's report
             report = self.tool_manager.terms_report(
                 mech_address, metadata, identification=identification
             )
@@ -804,19 +863,22 @@ class MarketplaceService(
             on-chain it is the charge signed and, for native payment, the
             value sent, so a rate below the mech's current one makes the
             transaction revert and one above it pays more; off-chain it is the
-            cap signed when ``max_cost`` is None. ``max_price`` and
-            ``max_cost`` bound both cases. Pass a fresh read.
+            cap signed when ``max_cost`` is None. Only ``max_price`` and
+            ``max_cost`` bound what a stale rate can cost, so a ``mech_info``
+            passed without either is refused. Pass a fresh read.
         :param tools_metadata: The :class:`MetadataRead` that
             ``tool_manager.read_tools_metadata(service_id)`` returned for the
             mech's service, to skip reading it again (a contract call and a
             manifest fetch). The tool check, the derived cap, the terms link
-            and the off-chain URL come from it, as from a fresh read; a failed
-            read passed here is treated as a failed read. None reads it, as
-            before.
-        :param poll_schedule: The waits between delivery polls, the last one
-            repeated, e.g. :data:`FAST_POLL_SCHEDULE`; see
-            :mod:`mech_client.domain.delivery.poll`. None polls every
-            ``WAIT_SLEEP`` seconds, as before.
+            and the off-chain URL come from it. Re-checked here: its type and
+            its ``service_id``, which must be the mech's (a read with none is
+            refused). Not re-checked: that the document still hashes to the
+            CID (``read_tools_metadata`` checked that when it read it, and a
+            caller-built read skips it) and that the service's on-chain
+            metadata URI has not changed since. A failed read passed here is
+            treated as a failed read. None reads it, as before.
+        :param poll_schedule: The delivery watcher's poll schedule, see
+            :mod:`mech_client.domain.delivery.poll`
         :param terms_report: The report ``tool_manager.terms_report``,
             ``mech_report`` or ``mech_report_or_terms`` returned for this
             mech on this chain, to skip the identification DNS lookups. Only
@@ -824,8 +886,10 @@ class MarketplaceService(
             it; the notice is then built and logged exactly as from a fresh
             check, the terms link from the metadata this request uses. A
             report whose identification keys disagree raises ``ValueError``
-            before any read. It names no mech, so passing it for this mech is
-            the caller's duty. None looks it up, as before.
+            before any read, and one whose ``terms_url`` is not the link the
+            request's metadata publishes raises it before anything is signed
+            or sent. It names no mech, so passing it for this mech is the
+            caller's duty. None looks it up, as before.
         :return: A :class:`RequestResult` with ``tx_hash`` and ``receipt``
             (both ``None`` on the offchain path, which has no transaction),
             ``request_ids``, and ``deliveries`` mapping each request ID to a
@@ -898,9 +962,12 @@ class MarketplaceService(
         priority_mech_address = priority_mech or self.mech_config.priority_mech_address
         if not priority_mech_address:
             raise ValueError("No priority mech address specified")
-        _check_prior_reads(priority_mech_address, mech_info, tools_metadata)
-        identification = (
-            None if terms_report is None else identification_of(terms_report)
+        identification = _check_prior_reads(
+            priority_mech_address,
+            mech_info,
+            tools_metadata,
+            terms_report,
+            capped=max_price is not None or max_cost is not None,
         )
         info = self.mech_info(priority_mech_address) if mech_info is None else mech_info
         _, service_id, payment_type, advertised_max = info
@@ -913,6 +980,8 @@ class MarketplaceService(
             else tools_metadata
         )
         metadata = read.document
+        # a passed read was not fetched: these run before it is used
+        _check_read_matches(tools_metadata, service_id, terms_report, metadata)
         self._validate_tools(tools, service_id, metadata)
         max_delivery_rate = self._resolve_signed_rate(
             tools=tools,

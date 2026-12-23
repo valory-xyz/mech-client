@@ -17,14 +17,11 @@
 #
 # ------------------------------------------------------------------------------
 
-"""The waits between delivery polls.
+"""The waits between delivery polls: WAIT_SLEEP each, or a poll schedule.
 
-By default a watcher waits :data:`WAIT_SLEEP` seconds between polls. A caller
-may pass a poll schedule instead: the waits to use in order, the last one
-repeated for as long as the watch lasts. :data:`FAST_POLL_SCHEDULE` starts at
-half a second and backs off to the default interval, so a delivery that comes
-back quickly is seen sooner while a slow one costs no more polls per minute
-than the default once the schedule has run out.
+A poll schedule is used in order, from the start of each polling loop: at
+most MAX_POLL_SCHEDULE_LENGTH waits of MIN_POLL_SECONDS to WAIT_SLEEP each,
+the last exactly WAIT_SLEEP, which then repeats.
 """
 
 import itertools
@@ -36,7 +33,7 @@ from mech_client.domain.delivery.constants import WAIT_SLEEP
 
 # The shortest wait a schedule may hold, so a schedule cannot busy-poll a mech
 MIN_POLL_SECONDS = 0.1
-# Fast at first, then the default interval
+MAX_POLL_SCHEDULE_LENGTH = 8
 FAST_POLL_SCHEDULE: Tuple[float, ...] = (0.5, 1.0, 2.0, WAIT_SLEEP)
 
 PollSchedule = Sequence[float]
@@ -46,16 +43,11 @@ def validate_poll_schedule(
     schedule: Optional[PollSchedule],
 ) -> Optional[Tuple[float, ...]]:
     """
-    Check a poll schedule and return it as a tuple of floats.
-
-    Each wait must be a finite number of seconds from :data:`MIN_POLL_SECONDS`
-    to :data:`WAIT_SLEEP`: a schedule can poll sooner than the default, never
-    later.
+    Check a poll schedule against the module's rule; return it as floats.
 
     :param schedule: The waits between polls, in order, or None for the default
     :return: The schedule as a tuple, or None for the default
-    :raises ValueError: if the schedule is empty, not a sequence, or holds a
-        wait outside that range
+    :raises ValueError: if it breaks the rule or is not a sequence of numbers
     """
     if schedule is None:
         return None
@@ -65,6 +57,11 @@ def validate_poll_schedule(
         )
     if not schedule:
         raise ValueError("poll_schedule must hold at least one wait")
+    if len(schedule) > MAX_POLL_SCHEDULE_LENGTH:
+        raise ValueError(
+            f"poll_schedule holds at most {MAX_POLL_SCHEDULE_LENGTH} waits, "
+            f"got {len(schedule)}"
+        )
     for wait in schedule:
         if (
             not isinstance(wait, Real)
@@ -76,6 +73,11 @@ def validate_poll_schedule(
                 f"Each poll_schedule wait must be from {MIN_POLL_SECONDS} to "
                 f"{WAIT_SLEEP} seconds, got {wait!r}"
             )
+    if schedule[-1] != WAIT_SLEEP:
+        raise ValueError(
+            f"poll_schedule must end at {WAIT_SLEEP} seconds, the default "
+            f"interval it repeats, got {schedule[-1]!r}"
+        )
     return tuple(float(wait) for wait in schedule)
 
 
