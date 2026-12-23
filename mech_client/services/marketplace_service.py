@@ -2155,7 +2155,6 @@ class MarketplaceService(
                     f"but has no deposit dispatch branch."
                 )
         except InsufficientDepositBalance as e:
-            # the balance is checked before any approval or deposit is sent
             raise _DepositRefused(str(e)) from e
         # DepositService waits for the receipt but does not check its status.
         if wait_for_receipt(tx_hash, self.ledger_api).get("status") != 1:

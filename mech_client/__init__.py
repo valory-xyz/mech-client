@@ -109,7 +109,10 @@ from mech_client.nonces import (
     outcome_of,
     send_with_nonce,
 )
-from mech_client.services.deposit_service import DepositService
+from mech_client.services.deposit_service import (
+    DepositService,
+    InsufficientDepositBalance,
+)
 
 # Services - Main entry points for library users
 from mech_client.services.marketplace_service import (
@@ -153,6 +156,7 @@ __all__ = [
     "MarketplaceService",
     "ToolService",
     "DepositService",
+    "InsufficientDepositBalance",
     "SetupService",
     "SubscriptionService",
     # Configuration

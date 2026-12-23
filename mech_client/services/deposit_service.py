@@ -36,10 +36,10 @@ logger = logging.getLogger(__name__)
 
 
 class InsufficientDepositBalance(ValueError):
-    """The wallet holds less than the deposit; raised before any transaction.
+    """The wallet holds less than the deposit.
 
-    Both deposits check the balance before they send anything (an ERC-20
-    deposit checks it before its approval), so nothing was sent.
+    Both deposits check the balance before they send any transaction (an
+    ERC-20 deposit checks it before its approval), so nothing was sent.
     """
 
 
@@ -90,8 +90,10 @@ class DepositService(
 
         :param amount: Amount to deposit in wei
         :return: Transaction hash
-        :raises InsufficientDepositBalance: If the balance is below the amount,
-            before any transaction is sent
+        :raises InsufficientDepositBalance: If the balance is below the amount
+        :raises ValueError: If the chain has no native balance tracker
+
+        # noqa: DAR402 ValueError
         """
         # Create native payment strategy
         payment_strategy = PaymentStrategyFactory.create(
@@ -134,9 +136,9 @@ class DepositService(
         :param amount: Amount to deposit in token's smallest unit
         :param token_type: Token type ("olas" or "usdc")
         :return: Transaction hash
-        :raises InsufficientDepositBalance: If the balance is below the amount,
-            before the approval or any other transaction is sent
-        :raises ValueError: If the token type is unknown
+        :raises InsufficientDepositBalance: If the balance is below the amount
+        :raises ValueError: If the token type is unknown, or the chain has no
+            balance tracker for the token
         """
         # Determine payment type
         if token_type == "olas":  # nosec B105
