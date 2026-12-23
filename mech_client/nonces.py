@@ -1118,20 +1118,30 @@ def _refused_before_deposit(
     )
 
 
-def _is_rejected(delivery: Optional[DeliveryResult]) -> bool:
+def is_rejected(delivery: Optional[DeliveryResult]) -> bool:
     """Whether a delivery carries the mech's rejection of the request.
 
-    The mech answers a rejection inline, with no result file to read, so a
-    delivery that names one (``url``) is a settled request's tool output and
-    its own ``status`` is not the mech's.
+    The rule ``send_with_nonce`` uses to answer a delivery ``rejected``, and
+    the one to use when picking the ``(nonce, salt)`` pairs to pass to
+    ``NonceAllocator.rejected``: a delivery is the mech's rejection when it
+    came inline (no result file, ``url`` is None) and its ``data`` is a dict
+    whose ``status`` is ``"rejected"``. The mech answers a rejection inline,
+    with no result file to read, so a delivery that names one (``url``) is a
+    settled request's tool output and its own ``status`` is not the mech's.
+    A missing delivery, or one whose ``data`` is not a dict, is not one.
 
-    :param delivery: The delivery, or None if none arrived for the request
+    :param delivery: The delivery (a value of ``send_request``'s
+        ``deliveries``), or None if none arrived for the request
     :return: True if the mech's inline envelope carries status ``rejected``
     """
     if delivery is None or delivery.url is not None:
         return False
     data = delivery.data
     return isinstance(data, dict) and data.get("status") == DELIVERY_REJECTED
+
+
+# the earlier private name, kept for callers that imported it
+_is_rejected = is_rejected
 
 
 def _rejected_nonces(result: OffchainRequestResult) -> List[int]:
@@ -1144,7 +1154,7 @@ def _rejected_nonces(result: OffchainRequestResult) -> List[int]:
     """
     deliveries = result.get("deliveries", {})
     sent = zip(result.get("request_ids", []), result.get("nonces", []))
-    return [n for request_id, n in sent if _is_rejected(deliveries.get(request_id))]
+    return [n for request_id, n in sent if is_rejected(deliveries.get(request_id))]
 
 
 # too-many-arguments: keyword-only; the allocator plus what identifies,

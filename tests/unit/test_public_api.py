@@ -35,6 +35,7 @@ def test_the_off_chain_payer_api_is_exported() -> None:
         "NonceRefused": mech_client.nonces.NonceRefused,
         "Reservation": mech_client.nonces.Reservation,
         "outcome_of": mech_client.nonces.outcome_of,
+        "is_rejected": mech_client.nonces.is_rejected,
         "send_with_nonce": mech_client.nonces.send_with_nonce,
         "PreSignHook": marketplace_service.PreSignHook,
         "request_digest": request_digest,

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### ✨ Added
+
+- `is_rejected(delivery)`, exported from `mech_client` and `mech_client.nonces`: whether a delivery is the mech's own rejection of the request (an inline delivery, with no result-file `url`, whose `data` is a dict with `status` `"rejected"`). It is the rule `send_with_nonce` uses to free a rejected nonce, so a caller choosing the pairs to pass to `NonceAllocator.rejected` can call it instead of copying it. The private `nonces._is_rejected` stays as an alias. ([#291](https://github.com/valory-xyz/mech-client/issues/291))
+
 ### 🐛 Fixed
 
 - `send_with_nonce` frees the nonce when the auto top-up after a 402 is refused before any deposit transaction is sent (an unsupported payment type, a shortfall above the safety cap or above `max_price`). The request is never POSTed again after a failed top-up, so the mech admitted nothing at that nonce; holding it as `unknown` left every later request from the sender answered 503 until a hard cancel. `OffchainTopUpFailed` gains `deposit_sent`, `False` only for those refusals; a top-up that failed once a deposit or approval may have been sent, or after an earlier resend of the request deposited, still holds the nonce. ([#277](https://github.com/valory-xyz/mech-client/issues/277))

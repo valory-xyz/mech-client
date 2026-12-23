@@ -49,6 +49,7 @@ from mech_client.nonces import (
     NonceAllocator,
     NonceRefused,
     Reservation,
+    is_rejected,
     outcome_of,
     send_with_nonce,
 )
@@ -1240,6 +1241,43 @@ def test_each_request_of_a_call_pairs_with_its_own_nonce() -> None:
     }
     # pylint: disable-next=protected-access
     assert nonces._rejected_nonces(cast(Any, result)) == [6]
+
+
+@pytest.mark.parametrize(
+    ("delivery", "rejected"),
+    [
+        (DeliveryResult(request_id="01", data={"status": "rejected"}), True),
+        (
+            DeliveryResult(
+                request_id="01", data={"status": "rejected", "reason": "x"}
+            ),
+            True,
+        ),
+        (None, False),  # nothing arrived
+        (DeliveryResult(request_id="01", data={"status": "ok"}), False),
+        (DeliveryResult(request_id="01", data={}), False),
+        (DeliveryResult(request_id="01", data=None), False),  # unreadable
+        (DeliveryResult(request_id="01", data="rejected"), False),  # not a dict
+        (DeliveryResult(request_id="01", data=["rejected"]), False),
+        (  # a result file's tool output, not the mech's envelope
+            DeliveryResult(
+                request_id="01", data={"status": "rejected"}, url=GATEWAY_URL
+            ),
+            False,
+        ),
+    ],
+)
+def test_is_rejected_reads_only_the_mech_s_inline_envelope(
+    delivery: Optional[DeliveryResult], rejected: bool
+) -> None:
+    """Only an inline delivery whose dict status is rejected is the mech's rejection."""
+    assert is_rejected(delivery) is rejected
+
+
+def test_the_private_is_rejected_name_is_the_public_one() -> None:
+    """Callers of the earlier private name get the same rule."""
+    # pylint: disable-next=protected-access
+    assert nonces._is_rejected is is_rejected
 
 
 def test_the_slot_is_on_disk_before_the_post(allocator: NonceAllocator) -> None:
