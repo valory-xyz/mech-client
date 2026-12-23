@@ -5061,11 +5061,13 @@ class TestCallerOwnedNonces:
         if len(deposits) == 1:
             assert isinstance(raised, NonceRefused)
             assert "300 already deposited for these requests" in str(raised.__cause__)
+            # the first send's deposit was broadcast, so the slot stays held
+            assert "stays held" in str(raised)
 
-    def test_an_auto_deposit_above_max_price_keeps_the_posted_nonce_held(
+    def test_an_auto_deposit_above_max_price_frees_the_nonce(
         self, service: MarketplaceService, mech_post: MagicMock, tmp_path: Path
     ) -> None:
-        """The refused top-up follows the POST, so the slot stays held."""
+        """Refused before any deposit, the mech only answered 402: the slot is freed."""
         mech_post.side_effect = [
             _mock_http_response(402, {"required": "100", "currentBalance": "-500"})
         ]
@@ -5081,8 +5083,57 @@ class TestCallerOwnedNonces:
         assert isinstance(raised, NonceRefused)
         assert isinstance(raised.__cause__, OffchainTopUpFailed)
         assert "max_price of 500" in str(raised)
+        assert raised.__cause__.deposit_sent is False
         deposits.assert_not_called()
         assert mech_post.call_count == 1
+        assert self._next_nonce(allocator, service) == 5
+
+    def test_a_reverted_auto_deposit_keeps_the_posted_nonce_held(
+        self, service: MarketplaceService, mech_post: MagicMock, tmp_path: Path
+    ) -> None:
+        """A deposit transaction was broadcast before the top-up failed: held."""
+        mech_post.side_effect = [
+            _mock_http_response(402, {"required": "100", "currentBalance": "0"})
+        ]
+
+        with (
+            patch("mech_client.services.deposit_service.DepositService") as deposits,
+            patch(f"{SERVICE}.wait_for_receipt", return_value={"status": 0}),
+        ):
+            allocator, raised = self._through_allocator(
+                service,
+                tmp_path,
+                _nonce_contract(5),
+                request={"auto_deposit": True},
+            )
+
+        assert isinstance(raised, NonceRefused)
+        assert isinstance(raised.__cause__, OffchainTopUpFailed)
+        assert raised.__cause__.deposit_sent is True
+        assert "reverted" in str(raised)
+        deposits.return_value.deposit_native.assert_called_once_with(100)
+        assert mech_post.call_count == 1
+        assert self._next_nonce(allocator, service) == 6
+
+    def test_a_deposit_service_refusal_keeps_the_posted_nonce_held(
+        self, service: MarketplaceService, mech_post: MagicMock, tmp_path: Path
+    ) -> None:
+        """A ValueError from DepositService may follow an approval: held."""
+        mech_post.side_effect = [
+            _mock_http_response(402, {"required": "100", "currentBalance": "0"})
+        ]
+
+        with patch("mech_client.services.deposit_service.DepositService") as deposits:
+            deposits.return_value.deposit_native.side_effect = ValueError("no funds")
+            allocator, raised = self._through_allocator(
+                service,
+                tmp_path,
+                _nonce_contract(5),
+                request={"auto_deposit": True},
+            )
+
+        assert isinstance(raised, NonceRefused)
+        assert raised.__cause__.deposit_sent is True  # type: ignore[union-attr]
         assert self._next_nonce(allocator, service) == 6
 
     def test_a_pre_sign_hook_only_moves_forward(self) -> None:

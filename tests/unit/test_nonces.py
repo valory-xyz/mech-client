@@ -860,6 +860,58 @@ def test_a_posted_request_keeps_its_slot_whatever_the_answer(
     assert sent == [6]
 
 
+def _refused_top_up() -> OffchainTopUpFailed:
+    """Return a top-up refused before any deposit transaction was sent."""
+    return OffchainTopUpFailed(
+        "over the cap", request_id="01", nonce=5, unsent=[], deposit_sent=False
+    )
+
+
+def test_a_top_up_refused_before_any_deposit_frees_its_slot(
+    allocator: NonceAllocator,
+) -> None:
+    """The mech only answered 402 and nothing was deposited: n is free for the next."""
+    _, error = _send(allocator, [_refused_top_up()])
+    assert isinstance(error, NonceRefused)
+    assert error.rule == "mech-request-rejected"
+    assert "top-up for nonce 5 failed: over the cap" in str(error)
+    assert "stays held" not in str(error)
+    assert held(allocator, 5) is None
+    sent, result = _send(allocator, [{"ok": 1}])
+    assert sent == [5]  # the freed 5 was reused, so the mech sees no gap
+    assert result == {"ok": 1}
+
+
+def test_a_top_up_failed_after_an_earlier_resend_deposited_keeps_its_slot(
+    allocator: NonceAllocator,
+) -> None:
+    """A deposit from an earlier resend was broadcast: n stays held as unknown."""
+    answers: List[Any] = [reject(503, "gap", 5), _refused_top_up()]
+
+    def send(nonce: int, hook: PreSignHook) -> Any:
+        hook.mark_received()
+        hook.mark_posting()
+        answer = answers.pop(0)
+        if isinstance(answer, OffchainRequestRejected):
+            hook.record_deposit(3)  # the first send's 402 deposit landed
+        raise answer
+
+    with pytest.raises(NonceRefused) as raised:
+        send_with_nonce(
+            allocator,
+            chain="gnosis",
+            sender=SENDER,
+            mech=MECH_A,
+            salt="s",
+            read_map_nonces=lambda: 5,
+            send=send,
+            not_sent=(KeyError,),
+            timeout=1,
+        )
+    assert "stays held" in str(raised.value)
+    assert cast(dict, held(allocator, 5))["state"] == "unknown"
+
+
 def test_a_posted_not_sent_exception_keeps_its_slot(
     allocator: NonceAllocator,
 ) -> None:

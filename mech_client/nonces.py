@@ -33,10 +33,13 @@ a stale or duplicate nonce), and settlement rebuilds every id from
   go out in nonce order and at most one slot is ever reserved but unanswered;
 - a slot is held until ``mapNonces > n`` (settlement), never on a timer;
 - a slot is freed only when nothing left the process for it: once its
-  request was posted, it stays held whatever the mech answered. Two answers
+  request was posted, it stays held whatever the mech answered. Three answers
   are the exception, each because the mech holds nothing at that nonce: a
   503 that still stands after ``gap_retries`` resends, which admitted
-  nothing, and a delivery carrying status ``rejected``, which the mech
+  nothing; a 402 whose auto top-up was refused before any deposit
+  transaction was sent (``OffchainTopUpFailed.deposit_sent`` False), since
+  the request was never POSTed again; and a delivery carrying status
+  ``rejected``, which the mech
   discarded without settling (``NonceAllocator.rejected``). A rejected
   nonce is freed only while no later slot is held above it, since the next
   nonce is ``mapNonces`` plus the held slots;
@@ -1057,7 +1060,8 @@ def outcome_of(error: Union[OffchainRequestRejected, OffchainTopUpFailed]) -> Ou
         ``retry`` on 503, ``taken`` on the stale-nonce 401, ``unknown`` on
         any other 401, ``not_accepted`` on any other 4xx, else ``unknown``.
         Answered with ``posted=True`` (see ``Reservation.answered``), a
-        ``not_accepted`` holds n as ``unknown``.
+        ``not_accepted`` holds n as ``unknown``; ``send_with_nonce`` answers
+        a top-up refused before any deposit was sent with ``posted=False``.
     """
     if isinstance(error, OffchainTopUpFailed):
         return NOT_ACCEPTED
@@ -1091,6 +1095,27 @@ def _refusal(
     if held:
         detail = f"{detail.rstrip('.')}; the nonce stays held until it settles"
     return detail
+
+
+def _refused_before_deposit(
+    error: Union[OffchainRequestRejected, OffchainTopUpFailed], hook: PreSignHook
+) -> bool:
+    """Whether a failed send is a top-up refused before any deposit was sent.
+
+    A top-up failure is raised before the request is POSTed again, so the
+    mech answered 402 to it and admitted nothing. Only a refusal before any
+    deposit transaction, with no deposit from an earlier resend either,
+    frees the nonce; any other top-up failure holds it as ``unknown``.
+
+    :param error: The rejection or top-up failure ``send_request`` raised
+    :param hook: The hook the failed send was handed
+    :return: True if the nonce can be freed
+    """
+    return (
+        isinstance(error, OffchainTopUpFailed)
+        and not error.deposit_sent
+        and hook.deposited == 0
+    )
 
 
 def _is_rejected(delivery: Optional[DeliveryResult]) -> bool:
@@ -1188,6 +1213,8 @@ def send_with_nonce(  # pylint: disable=too-many-arguments
                     allocator.sleep(GAP_RETRY_SECONDS)
                     continue
                 if outcome == RETRY:  # a standing gap: the mech admitted nothing
+                    slot.answered(NOT_ACCEPTED, mech=mech, salt=salt, posted=False)
+                elif _refused_before_deposit(e, hook):  # the mech answered 402 only
                     slot.answered(NOT_ACCEPTED, mech=mech, salt=salt, posted=False)
                 else:  # an answer to a POST: the payload left the process
                     slot.answered(outcome, mech=mech, salt=salt, posted=True)

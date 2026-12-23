@@ -334,10 +334,23 @@ class OffchainRequestRejected(_OffchainRequestError):
 
 
 class OffchainTopUpFailed(_OffchainRequestError):
-    """The auto top-up after the mech's HTTP 402 failed; the request was not accepted."""
+    """The auto top-up after the mech's HTTP 402 failed; the request was not accepted.
 
-    def __init__(
-        self, message: str, *, request_id: str, nonce: int, unsent: List[int]
+    It is raised before the request is POSTed again, so the mech only ever
+    answered 402 to it. ``deposit_sent`` is False only when the top-up was
+    refused before any deposit transaction (approval or deposit) could be
+    sent: an unsupported payment type, a shortfall above the safety cap, or
+    one above ``max_price``.
+    """
+
+    def __init__(  # pylint: disable=too-many-arguments  # the spec's fields, kw-only
+        self,
+        message: str,
+        *,
+        request_id: str,
+        nonce: int,
+        unsent: List[int],
+        deposit_sent: bool = True,
     ) -> None:
         """
         Initialize the failure.
@@ -346,11 +359,14 @@ class OffchainTopUpFailed(_OffchainRequestError):
         :param request_id: Hex id of the request, as in ``request_ids``
         :param nonce: Marketplace nonce of the request
         :param unsent: Nonces of this call after this one, not sent
+        :param deposit_sent: Whether a deposit transaction may have been sent;
+            True unless the top-up was refused before any could be
         """
         super().__init__(message)
         self.request_id = request_id
         self.nonce = nonce
         self.unsent = unsent
+        self.deposit_sent = deposit_sent
 
 
 class RequestIdMismatch(_FieldsError):
@@ -550,8 +566,27 @@ class _MechRefusal(ValueError):
         self.deposited = deposited
 
 
+class _DepositRefused(ValueError):
+    """An auto-deposit refused before any deposit transaction was built or sent."""
+
+
 class _TopUpFailure(ValueError):
-    """An auto top-up that failed on the requester's side."""
+    """An auto top-up that failed on the requester's side.
+
+    It is raised before the request is POSTed again, so the mech only ever
+    answered 402 to it.
+    """
+
+    def __init__(self, message: str, *, deposit_sent: bool) -> None:
+        """
+        Initialize the failure.
+
+        :param message: Human-readable error message
+        :param deposit_sent: False only when the top-up was refused before
+            any deposit transaction (approval or deposit) could be sent
+        """
+        super().__init__(message)
+        self.deposit_sent = deposit_sent
 
 
 #: The two are a discriminated union rather than one shape with optional
@@ -1270,6 +1305,7 @@ class MarketplaceService(
                         request_id=request_id_hex,
                         nonce=nonce,
                         unsent=request_nonces[i + 1 :],
+                        deposit_sent=e.deposit_sent,
                     ) from e
                 except requests.exceptions.RequestException as e:
                     logger.warning(
@@ -1764,7 +1800,12 @@ class MarketplaceService(
                     deposit_budget=deposit_budget,
                 )
             except ValueError as e:
-                raise _TopUpFailure(redacted(str(e), limit=None)) from e
+                # only a refusal before DepositService ran proves no deposit
+                # transaction (approval or deposit) was sent
+                raise _TopUpFailure(
+                    redacted(str(e), limit=None),
+                    deposit_sent=not isinstance(e, _DepositRefused),
+                ) from e
             response = self._do_offchain_post(url, payload)
             notify_phase(on_phase, PHASE_POSTED)
             if response.status_code == HTTP_PAYMENT_REQUIRED:
@@ -1862,7 +1903,7 @@ class MarketplaceService(
         if challenge.shortfall <= 0:
             return 0
         if payment_type not in DEPOSIT_PAYMENT_TYPES:
-            raise ValueError(
+            raise _DepositRefused(
                 f"Auto-deposit is not supported for payment type {payment_type.name}"
             )
         cap = max_delivery_rate * _MAX_AUTO_DEPOSIT_RATIO
@@ -1873,7 +1914,7 @@ class MarketplaceService(
             # actually signed; anything beyond that has to be a manual
             # deposit so the user can see the amount before it leaves their
             # wallet.
-            raise ValueError(
+            raise _DepositRefused(
                 f"Auto-deposit refused: mech demanded a {challenge.shortfall} "
                 f"shortfall which exceeds the safety cap of {cap} "
                 f"({_MAX_AUTO_DEPOSIT_RATIO}x your signed max_delivery_rate of "
@@ -1884,7 +1925,7 @@ class MarketplaceService(
         if deposit_budget is not None and not deposit_budget.allows(
             challenge.shortfall
         ):
-            raise ValueError(
+            raise _DepositRefused(
                 f"Auto-deposit refused: mech demanded a {challenge.shortfall} "
                 f"shortfall; with the {deposit_budget.deposited} already "
                 f"deposited for these requests, that is above your max_price of "
