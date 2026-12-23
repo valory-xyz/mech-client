@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.31.0] - 2026-12-23
+
 ### ✨ Added
 
 - `is_rejected(delivery)`, exported from `mech_client` and `mech_client.nonces`: whether a delivery is the mech's own rejection of the request (an inline delivery, with no result-file `url`, whose `data` is a dict with `status` `"rejected"`). It is the rule `send_with_nonce` uses to free a rejected nonce, so a caller choosing the pairs to pass to `NonceAllocator.rejected` can call it instead of copying it. `is_rejected_envelope(data, url)`, exported alongside, is the same rule for a caller that holds a delivery's `data` and `url` rather than a `DeliveryResult`; `is_rejected` delegates to it. The private `nonces._is_rejected` stays as an alias. ([#291](https://github.com/valory-xyz/mech-client/issues/291))
