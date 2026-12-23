@@ -26,7 +26,10 @@ import pytest
 from mech_client.domain.signing import LocalSigner
 from mech_client.infrastructure.config import PaymentType
 from mech_client.infrastructure.config.chain_config import LedgerConfig
-from mech_client.services.deposit_service import DepositService
+from mech_client.services.deposit_service import (
+    DepositService,
+    InsufficientDepositBalance,
+)
 
 
 def create_mock_mech_config() -> MagicMock:
@@ -231,8 +234,12 @@ class TestDepositNative:
 
         # Execute deposit and expect error
         amount = 10**18
-        with pytest.raises(ValueError, match="Insufficient native token balance"):
+        with pytest.raises(
+            InsufficientDepositBalance, match="Insufficient native token balance"
+        ):
             service.deposit_native(amount)
+        assert issubclass(InsufficientDepositBalance, ValueError)  # old catches hold
+        service.executor.execute_transfer.assert_not_called()
 
 
 class TestDepositToken:
@@ -406,8 +413,13 @@ class TestDepositToken:
 
         # Execute deposit and expect error
         amount = 10**18
-        with pytest.raises(ValueError, match="Insufficient OLAS token balance"):
+        with pytest.raises(
+            InsufficientDepositBalance, match="Insufficient OLAS token balance"
+        ):
             service.deposit_token(amount, token_type="olas")
+        # checked before the approval: nothing was sent
+        mock_payment_strategy.approve_if_needed.assert_not_called()
+        service.executor.execute_transaction.assert_not_called()
 
     @patch("mech_client.services.base_service.ExecutorFactory")
     @patch("mech_client.services.deposit_service.EthereumCrypto")

@@ -35,6 +35,14 @@ from safe_eth.eth import EthereumClient
 logger = logging.getLogger(__name__)
 
 
+class InsufficientDepositBalance(ValueError):
+    """The wallet holds less than the deposit; raised before any transaction.
+
+    Both deposits check the balance before they send anything (an ERC-20
+    deposit checks it before its approval), so nothing was sent.
+    """
+
+
 class DepositService(
     BaseTransactionService
 ):  # pylint: disable=too-many-instance-attributes
@@ -94,7 +102,7 @@ class DepositService(
         # Check balance
         sender = self.executor.get_sender_address()
         if not payment_strategy.check_balance(sender, amount):
-            raise ValueError(
+            raise InsufficientDepositBalance(
                 f"Insufficient native token balance for deposit. Amount: {amount}"
             )
 
@@ -145,7 +153,7 @@ class DepositService(
         # Check balance
         sender = self.executor.get_sender_address()
         if not payment_strategy.check_balance(sender, amount):
-            raise ValueError(
+            raise InsufficientDepositBalance(
                 f"Insufficient {token_type.upper()} token balance. Amount: {amount}"
             )
 

@@ -20,6 +20,7 @@
 """Tests for marketplace service."""
 
 import asyncio
+import contextlib
 import copy
 import pickle
 import re
@@ -4871,22 +4872,30 @@ class TestCallerOwnedNonces:
             assert str(clone) == "failed"
             assert (clone.request_id, clone.nonce, clone.unsent) == ("ab", 6, [7])
 
-    def _through_allocator(
+    def _through_allocator(  # pylint: disable=too-many-arguments
         self,
         service: MarketplaceService,
         tmp_path: Path,
         contract: MagicMock,
         request: Optional[Dict[str, Any]] = None,
         gap_retries: int = 0,
+        *,
+        payment_type: PaymentType = PaymentType.NATIVE,
+        allocator: Optional[NonceAllocator] = None,
         **kwargs: Any,
     ) -> Tuple[NonceAllocator, Any]:
         """Send one request through send_with_nonce and the real send_request.
 
-        ``request`` adds keyword arguments to ``send_request``.
+        ``request`` adds keyword arguments to ``send_request``; ``allocator``
+        reuses an earlier call's allocator, so a second request sees its slots.
         """
-        allocator = NonceAllocator(
-            tmp_path, settle_timeout=60, gap_retries=gap_retries, sleep=lambda _: None
-        )
+        if allocator is None:
+            allocator = NonceAllocator(
+                tmp_path,
+                settle_timeout=60,
+                gap_retries=gap_retries,
+                sleep=lambda _: None,
+            )
 
         service.tool_manager = MagicMock()
         service.tool_manager.terms_report.return_value = {"valory_operated": False}
@@ -4903,7 +4912,7 @@ class TestCallerOwnedNonces:
                 patch.object(
                     service,
                     "mech_info",
-                    return_value=MechInfo(MECH_ADDRESS, 1, PaymentType.NATIVE, 100),
+                    return_value=MechInfo(MECH_ADDRESS, 1, payment_type, 100),
                 ),
                 patch.object(service, "_validate_tools"),
             ):
@@ -5146,7 +5155,7 @@ class TestCallerOwnedNonces:
         ]
 
         with patch("mech_client.services.deposit_service.DepositService") as deposits:
-            deposits.return_value.deposit_native.side_effect = ValueError("no funds")
+            deposits.return_value.deposit_native.side_effect = ValueError("rpc failed")
             allocator, raised = self._through_allocator(
                 service,
                 tmp_path,
@@ -5156,6 +5165,105 @@ class TestCallerOwnedNonces:
 
         assert isinstance(raised, NonceRefused)
         assert raised.__cause__.deposit_sent is True  # type: ignore[union-attr]
+        assert self._next_nonce(allocator, service) == 6
+
+    @staticmethod
+    @contextlib.contextmanager
+    def _real_deposit_service(balance_ok: bool) -> Any:
+        """Run the real DepositService over a mocked chain; yield its executor.
+
+        :param balance_ok: what the payment strategy's balance check answers
+        :yield: the executor and payment strategy mocks
+        """
+        strategy = MagicMock()
+        strategy.check_balance.return_value = balance_ok
+        strategy.approve_if_needed.return_value = "0xapprove"
+        with (
+            patch("mech_client.services.base_service.EthereumApi"),
+            patch("mech_client.services.base_service.ExecutorFactory") as executors,
+            patch(
+                "mech_client.services.deposit_service.PaymentStrategyFactory"
+            ) as strategies,
+            patch("mech_client.services.deposit_service.get_abi"),
+            patch("mech_client.services.deposit_service.get_contract"),
+            patch("mech_client.services.deposit_service.wait_for_receipt"),
+        ):
+            strategies.create.return_value = strategy
+            yield executors.create.return_value, strategy
+
+    @pytest.mark.parametrize(
+        ("payment_type", "message"),
+        [
+            (PaymentType.NATIVE, "Insufficient native token balance"),
+            (PaymentType.OLAS_TOKEN, "Insufficient OLAS token balance"),
+            (PaymentType.USDC_TOKEN, "Insufficient USDC token balance"),
+        ],
+    )
+    def test_an_insufficient_balance_frees_the_nonce_for_the_next_request(
+        self,
+        service: MarketplaceService,
+        mech_post: MagicMock,
+        tmp_path: Path,
+        payment_type: PaymentType,
+        message: str,
+    ) -> None:
+        """The balance is checked before any approval or deposit: freed, 5 reused."""
+        mech_post.side_effect = [
+            _mock_http_response(402, {"required": "100", "currentBalance": "0"}),
+            _mock_http_response(200),
+        ]
+
+        with self._real_deposit_service(balance_ok=False) as (executor, strategy):
+            allocator, raised = self._through_allocator(
+                service,
+                tmp_path,
+                _nonce_contract(5),
+                request={"auto_deposit": True},
+                payment_type=payment_type,
+            )
+
+        assert isinstance(raised, NonceRefused)
+        assert isinstance(raised.__cause__, OffchainTopUpFailed)
+        assert message in str(raised)
+        assert raised.__cause__.deposit_sent is False
+        strategy.approve_if_needed.assert_not_called()
+        executor.execute_transfer.assert_not_called()
+        executor.execute_transaction.assert_not_called()
+        assert mech_post.call_count == 1
+        sent: List[int] = []
+        _, result = self._through_allocator(
+            service,
+            tmp_path,
+            _nonce_contract(5),
+            payment_type=payment_type,
+            allocator=allocator,
+            on_request_id=lambda request_id, nonce: sent.append(nonce),
+        )
+        assert not isinstance(result, Exception)
+        assert sent == [5]  # the freed 5 went out again and was accepted
+        assert result["nonces"] == [5]
+
+    def test_a_token_deposit_failing_after_its_approval_keeps_the_nonce_held(
+        self, service: MarketplaceService, mech_post: MagicMock, tmp_path: Path
+    ) -> None:
+        """An approval transaction was sent before the deposit failed: held."""
+        mech_post.side_effect = [
+            _mock_http_response(402, {"required": "100", "currentBalance": "0"})
+        ]
+
+        with self._real_deposit_service(balance_ok=True) as (executor, strategy):
+            executor.execute_transaction.side_effect = ValueError("executor failed")
+            allocator, raised = self._through_allocator(
+                service,
+                tmp_path,
+                _nonce_contract(5),
+                request={"auto_deposit": True},
+                payment_type=PaymentType.OLAS_TOKEN,
+            )
+
+        assert isinstance(raised, NonceRefused)
+        assert raised.__cause__.deposit_sent is True  # type: ignore[union-attr]
+        strategy.approve_if_needed.assert_called_once()
         assert self._next_nonce(allocator, service) == 6
 
     def test_a_pre_sign_hook_only_moves_forward(self) -> None:

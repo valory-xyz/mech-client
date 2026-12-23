@@ -342,8 +342,8 @@ class OffchainTopUpFailed(_OffchainRequestError):
     It is raised before the request is POSTed again, so the mech only ever
     answered 402 to it. ``deposit_sent`` is False only when the top-up was
     refused before any deposit transaction (approval or deposit) could be
-    sent: an unsupported payment type, a shortfall above the safety cap, or
-    one above ``max_price``.
+    sent: an unsupported payment type, a shortfall above the safety cap or
+    above ``max_price``, or a wallet balance below the shortfall.
     """
 
     def __init__(  # pylint: disable=too-many-arguments  # the spec's fields, kw-only
@@ -684,7 +684,7 @@ class _MechRefusal(ValueError):
 
 
 class _DepositRefused(ValueError):
-    """An auto-deposit refused before any deposit transaction was built or sent."""
+    """An auto-deposit refused before any approval or deposit transaction was sent."""
 
 
 class _TopUpFailure(ValueError):
@@ -1992,8 +1992,8 @@ class MarketplaceService(
                     deposit_budget=deposit_budget,
                 )
             except ValueError as e:
-                # only a refusal before DepositService ran proves no deposit
-                # transaction (approval or deposit) was sent
+                # only a refusal before any approval or deposit was sent (our
+                # own checks, or DepositService's balance check) proves none was
                 raise _TopUpFailure(
                     redacted(str(e), limit=None),
                     deposit_sent=not isinstance(e, _DepositRefused),
@@ -2089,8 +2089,9 @@ class MarketplaceService(
         :return: the amount deposited, in a confirmed transaction.
         :raises ValueError: if the payment type doesn't support auto-deposit,
             if the requested deposit would exceed the safety cap or take the
-            call's deposits past its ``max_price``, or if the deposit
-            transaction reverted.
+            call's deposits past its ``max_price``, if the wallet holds less
+            than the deposit (these four as ``_DepositRefused``, before any
+            transaction), or if the deposit failed or reverted.
         """
         if challenge.shortfall <= 0:
             return 0
@@ -2127,6 +2128,7 @@ class MarketplaceService(
         # Imported here to avoid a circular import at module load.
         from mech_client.services.deposit_service import (  # pylint: disable=import-outside-toplevel
             DepositService,
+            InsufficientDepositBalance,
         )
 
         deposit_service = DepositService(
@@ -2143,17 +2145,21 @@ class MarketplaceService(
         # Per-asset dispatch over DEPOSIT_PAYMENT_TYPES. A payment type added
         # there needs a branch here too; the assertion-shaped raise below
         # catches the mismatch if only the set is updated.
-        if payment_type == PaymentType.NATIVE:
-            tx_hash = deposit_service.deposit_native(challenge.shortfall)
-        elif payment_type == PaymentType.OLAS_TOKEN:
-            tx_hash = deposit_service.deposit_token(challenge.shortfall, "olas")
-        elif payment_type == PaymentType.USDC_TOKEN:
-            tx_hash = deposit_service.deposit_token(challenge.shortfall, "usdc")
-        else:  # pragma: no cover - guarded by the membership check above
-            raise ValueError(
-                f"Internal error: {payment_type.name} is listed as supported "
-                f"but has no deposit dispatch branch."
-            )
+        try:
+            if payment_type == PaymentType.NATIVE:
+                tx_hash = deposit_service.deposit_native(challenge.shortfall)
+            elif payment_type == PaymentType.OLAS_TOKEN:
+                tx_hash = deposit_service.deposit_token(challenge.shortfall, "olas")
+            elif payment_type == PaymentType.USDC_TOKEN:
+                tx_hash = deposit_service.deposit_token(challenge.shortfall, "usdc")
+            else:  # pragma: no cover - guarded by the membership check above
+                raise ValueError(
+                    f"Internal error: {payment_type.name} is listed as supported "
+                    f"but has no deposit dispatch branch."
+                )
+        except InsufficientDepositBalance as e:
+            # the balance is checked before any approval or deposit is sent
+            raise _DepositRefused(str(e)) from e
         # DepositService waits for the receipt but does not check its status.
         if wait_for_receipt(tx_hash, self.ledger_api).get("status") != 1:
             raise ValueError(
