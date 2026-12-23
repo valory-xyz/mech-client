@@ -643,16 +643,16 @@ class TestTermsReport:
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize(
-        "terms_url", ["https://elsewhere.test/terms", None], ids=["other", "none"]
+        "read",
+        [TERMS_READ, MetadataRead.ok({"url": OFFCHAIN_URL}, 7)],
+        ids=["other_link", "document_without_link"],
     )
     async def test_a_report_from_another_document_is_refused_before_sending(
-        self, service: MarketplaceService, terms_url: Optional[str]
+        self, service: MarketplaceService, read: MetadataRead
     ) -> None:
-        """A report whose terms link is not the request's document's stops the send."""
+        """Both links present and different: the send stops."""
         _real_terms(service)
-        report: Dict[str, Any] = {"valory_operated": False}
-        if terms_url is not None:
-            report["terms_url"] = terms_url
+        report = {"valory_operated": False, "terms_url": "https://elsewhere.test/t"}
         lookups = _resolver("not_valory")
 
         with (
@@ -668,13 +668,88 @@ class TestTermsReport:
                 tools=("t",),
                 use_offchain=True,
                 mech_info=INFO,
-                tools_metadata=TERMS_READ,
+                tools_metadata=read,
                 terms_report=report,
                 max_price=LOOSE_CAP,
             )
 
         send.assert_not_called()
         lookups.assert_not_called()
+
+    async def _send_onchain(
+        self, service: MarketplaceService, read: MetadataRead, report: Dict[str, Any]
+    ) -> Tuple[MagicMock, List[Any]]:
+        """Send on-chain with a terms report; return the executor and info calls."""
+        executor = MagicMock()
+        executor.execute_transaction.return_value = "0x" + "1" * 64
+        service.executor = executor
+        watcher = MagicMock()
+        watcher.return_value.watch = AsyncMock(return_value={})
+        lookups = _resolver("not_valory")
+        with (
+            patch(f"{IDENTIFICATION}.socket.getaddrinfo", lookups),
+            patch.object(service, "marketplace_contract"),
+            patch(f"{SERVICE}.PaymentStrategyFactory"),
+            patch(f"{SERVICE}.push_metadata_to_ipfs", return_value=("0x2", "x")),
+            patch(f"{SERVICE}.wait_for_receipt", return_value={"status": 1}),
+            patch(f"{SERVICE}.watch_for_marketplace_request_ids", return_value=[]),
+            patch(f"{SERVICE}.OnchainDeliveryWatcher", watcher),
+            patch(f"{SERVICE}.logger.info") as info,
+            patch(f"{SERVICE}.logger.warning"),
+        ):
+            await service.send_request(
+                prompts=("a",),
+                tools=("t",),
+                mech_info=INFO,
+                tools_metadata=read,
+                terms_report=report,
+                max_price=LOOSE_CAP,
+            )
+        lookups.assert_not_called()
+        return executor, info.call_args_list
+
+    @pytest.mark.asyncio
+    async def test_a_report_built_without_a_document_is_accepted(
+        self, service: MarketplaceService
+    ) -> None:
+        """terms_report(mech, None) has no terms_url; the notice uses this request's link."""
+        manager = _real_terms(service)
+        with patch(f"{IDENTIFICATION}.socket.getaddrinfo", _resolver("not_valory")):
+            report = manager.terms_report(MECH, None)
+        assert "terms_url" not in report
+
+        executor, info = await self._send_onchain(service, TERMS_READ, report)
+
+        executor.execute_transaction.assert_called_once()
+        assert (
+            call(f"The operator of this Mech publishes terms at {OPERATOR_TERMS}")
+            in info
+        )
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("read", "report"),
+        [
+            (
+                MetadataRead.failed("Timeout: slow", 7),
+                {"valory_operated": False, "terms_url": OPERATOR_TERMS},
+            ),
+            (
+                TERMS_READ,
+                {"valory_operated": False, "report_note": "manifest unreadable"},
+            ),
+        ],
+        ids=["request_read_failed", "report_read_failed"],
+    )
+    async def test_a_failed_read_on_either_side_does_not_refuse(
+        self, service: MarketplaceService, read: MetadataRead, report: Dict[str, Any]
+    ) -> None:
+        """Nothing to compare: the request is sent, on the report's identification."""
+        _real_terms(service)
+
+        executor, _ = await self._send_onchain(service, read, report)
+
+        executor.execute_transaction.assert_called_once()
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize(

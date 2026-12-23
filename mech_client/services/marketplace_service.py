@@ -509,7 +509,13 @@ def _check_read_matches(
             f"tools_metadata was read for service {tools_metadata.service_id}, "
             f"not the mech's service {service_id}"
         )
-    if terms_report is None:
+    # a report built without a document, or a request whose read failed, has
+    # nothing to compare; the notice is rebuilt from this request's document
+    if (
+        terms_report is None
+        or terms_report.get("terms_url") is None
+        or not isinstance(metadata, dict)
+    ):
         return
     published = ToolManager.extract_terms_url(metadata)
     if terms_report.get("terms_url") != published:
@@ -886,9 +892,11 @@ class MarketplaceService(
             it; the notice is then built and logged exactly as from a fresh
             check, the terms link from the metadata this request uses. A
             report whose identification keys disagree raises ``ValueError``
-            before any read, and one whose ``terms_url`` is not the link the
-            request's metadata publishes raises it before anything is signed
-            or sent. It names no mech, so passing it for this mech is the
+            before any read. When the report has a ``terms_url`` and this
+            request's metadata was read, a ``terms_url`` that is not the link
+            the metadata publishes raises it before anything is signed or
+            sent; a report without one (built with no document) or a failed
+            read is not compared. It names no mech, so passing it for this mech is the
             caller's duty. None looks it up, as before.
         :return: A :class:`RequestResult` with ``tx_hash`` and ``receipt``
             (both ``None`` on the offchain path, which has no transaction),
