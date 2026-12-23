@@ -105,6 +105,7 @@ from mech_client.nonces import (
     RULE_REQUEST_REJECTED,
     Reservation,
     is_rejected,
+    is_rejected_envelope,
     outcome_of,
     send_with_nonce,
 )
@@ -191,6 +192,7 @@ __all__ = [
     "Reservation",
     "outcome_of",
     "is_rejected",
+    "is_rejected_envelope",
     "send_with_nonce",
     "PreSignHook",
     # Phase timing

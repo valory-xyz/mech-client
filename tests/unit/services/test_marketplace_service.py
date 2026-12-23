@@ -40,6 +40,7 @@ from web3.exceptions import Web3Exception
 import mech_client
 from mech_client.domain.delivery import DeliveryResult
 from mech_client.domain.identification import VALORY_TERMS_NOTICE
+from mech_client.domain.payment.addresses import DEPOSIT_PAYMENT_TYPES
 from mech_client.domain.request_id import explicit_request_digest, request_digest
 from mech_client.domain.signing import LocalSigner
 from mech_client.domain.tools.manager import IDENTIFICATION_NOTE, ToolManager
@@ -5064,25 +5065,46 @@ class TestCallerOwnedNonces:
             # the first send's deposit was broadcast, so the slot stays held
             assert "stays held" in str(raised)
 
-    def test_an_auto_deposit_above_max_price_frees_the_nonce(
-        self, service: MarketplaceService, mech_post: MagicMock, tmp_path: Path
+    @pytest.mark.parametrize(
+        ("balance", "max_price", "supported", "message"),
+        [
+            ("0", 500, frozenset(), "not supported for payment type NATIVE"),
+            ("-1000", 10**6, None, "safety cap of 1000"),  # shortfall 1100
+            ("-500", 500, None, "max_price of 500"),  # shortfall 600
+        ],
+    )
+    def test_each_refusal_before_any_deposit_frees_the_nonce(  # pylint: disable=too-many-arguments
+        self,
+        service: MarketplaceService,
+        mech_post: MagicMock,
+        tmp_path: Path,
+        balance: str,
+        max_price: int,
+        supported: Optional[frozenset],
+        message: str,
     ) -> None:
         """Refused before any deposit, the mech only answered 402: the slot is freed."""
         mech_post.side_effect = [
-            _mock_http_response(402, {"required": "100", "currentBalance": "-500"})
+            _mock_http_response(402, {"required": "100", "currentBalance": balance})
         ]
 
-        with patch("mech_client.services.deposit_service.DepositService") as deposits:
+        with (
+            patch("mech_client.services.deposit_service.DepositService") as deposits,
+            patch(
+                f"{SERVICE}.DEPOSIT_PAYMENT_TYPES",
+                supported if supported is not None else DEPOSIT_PAYMENT_TYPES,
+            ),
+        ):
             allocator, raised = self._through_allocator(
                 service,
                 tmp_path,
                 _nonce_contract(5),
-                request={"auto_deposit": True, "max_price": 500},
+                request={"auto_deposit": True, "max_price": max_price},
             )
 
         assert isinstance(raised, NonceRefused)
         assert isinstance(raised.__cause__, OffchainTopUpFailed)
-        assert "max_price of 500" in str(raised)
+        assert message in str(raised)
         assert raised.__cause__.deposit_sent is False
         deposits.assert_not_called()
         assert mech_post.call_count == 1

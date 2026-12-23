@@ -50,6 +50,7 @@ from mech_client.nonces import (
     NonceRefused,
     Reservation,
     is_rejected,
+    is_rejected_envelope,
     outcome_of,
     send_with_nonce,
 )
@@ -883,19 +884,35 @@ def test_a_top_up_refused_before_any_deposit_frees_its_slot(
     assert result == {"ok": 1}
 
 
-def test_a_top_up_failed_after_an_earlier_resend_deposited_keeps_its_slot(
+def test_a_top_up_refused_for_another_nonce_keeps_the_slot(
     allocator: NonceAllocator,
 ) -> None:
-    """A deposit from an earlier resend was broadcast: n stays held as unknown."""
-    answers: List[Any] = [reject(503, "gap", 5), _refused_top_up()]
+    """A send that broke the one-request rule: the reserved n may be accepted."""
+    other = OffchainTopUpFailed(
+        "over the cap", request_id="02", nonce=6, unsent=[], deposit_sent=False
+    )
+    _, error = _send(allocator, [other])
+    assert isinstance(error, NonceRefused)
+    assert cast(dict, held(allocator, 5))["state"] == "unknown"
+    sent, _ = _send(allocator, [{"ok": 1}])
+    assert sent == [6]
+
+
+@pytest.mark.parametrize("gaps", [1, 2, GAP_RETRIES])
+def test_a_top_up_failed_after_an_earlier_resend_deposited_keeps_its_slot(
+    allocator: NonceAllocator, gaps: int
+) -> None:
+    """A deposit from the first of several resends was broadcast: n stays held."""
+    answers: List[Any] = [reject(503, "gap", 5)] * gaps + [_refused_top_up()]
+    sends: List[int] = []
 
     def send(nonce: int, hook: PreSignHook) -> Any:
         hook.mark_received()
         hook.mark_posting()
-        answer = answers.pop(0)
-        if isinstance(answer, OffchainRequestRejected):
-            hook.record_deposit(3)  # the first send's 402 deposit landed
-        raise answer
+        sends.append(nonce)
+        if len(sends) == 1:
+            hook.record_deposit(3)  # only the first send's 402 deposit landed
+        raise answers.pop(0)
 
     with pytest.raises(NonceRefused) as raised:
         send_with_nonce(
@@ -910,6 +927,7 @@ def test_a_top_up_failed_after_an_earlier_resend_deposited_keeps_its_slot(
             timeout=1,
         )
     assert "stays held" in str(raised.value)
+    assert sends == [5] * (gaps + 1)
     assert cast(dict, held(allocator, 5))["state"] == "unknown"
 
 
@@ -1272,6 +1290,27 @@ def test_is_rejected_reads_only_the_mech_s_inline_envelope(
 ) -> None:
     """Only an inline delivery whose dict status is rejected is the mech's rejection."""
     assert is_rejected(delivery) is rejected
+    if delivery is not None:  # the (data, url) form gives the same answer
+        assert is_rejected_envelope(delivery.data, delivery.url) is rejected
+
+
+@pytest.mark.parametrize(
+    ("data", "url", "rejected"),
+    [
+        ({"status": "rejected"}, None, True),
+        ({"status": "rejected"}, GATEWAY_URL, False),  # a result file's output
+        ({"status": "ok"}, None, False),
+        ({}, None, False),
+        (None, None, False),
+        ("rejected", None, False),
+        (["rejected"], None, False),
+    ],
+)
+def test_is_rejected_envelope_takes_a_delivery_s_data_and_url(
+    data: Any, url: Optional[str], rejected: bool
+) -> None:
+    """A caller holding (data, url) rather than a DeliveryResult gets the same rule."""
+    assert is_rejected_envelope(data, url) is rejected
 
 
 def test_the_private_is_rejected_name_is_the_public_one() -> None:

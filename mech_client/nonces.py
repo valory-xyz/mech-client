@@ -1098,24 +1098,52 @@ def _refusal(
 
 
 def _refused_before_deposit(
-    error: Union[OffchainRequestRejected, OffchainTopUpFailed], hook: PreSignHook
+    error: Union[OffchainRequestRejected, OffchainTopUpFailed],
+    hook: PreSignHook,
+    nonce: int,
 ) -> bool:
     """Whether a failed send is a top-up refused before any deposit was sent.
 
     A top-up failure is raised before the request is POSTed again, so the
     mech answered 402 to it and admitted nothing. Only a refusal before any
-    deposit transaction, with no deposit from an earlier resend either,
-    frees the nonce; any other top-up failure holds it as ``unknown``.
+    deposit transaction, for the reserved nonce itself, with no deposit from
+    an earlier resend either, frees the nonce; any other top-up failure
+    holds it as ``unknown``. A refusal for another nonce means ``send``
+    sent more than the one request, and the reserved one may be accepted.
 
     :param error: The rejection or top-up failure ``send_request`` raised
     :param hook: The hook the failed send was handed
+    :param nonce: The reserved nonce
     :return: True if the nonce can be freed
     """
     return (
         isinstance(error, OffchainTopUpFailed)
+        and error.nonce == nonce
         and not error.deposit_sent
         and hook.deposited == 0
     )
+
+
+def is_rejected_envelope(data: Any, url: Optional[str]) -> bool:
+    """Whether a delivery's content and source are the mech's rejection.
+
+    The rule ``send_with_nonce`` uses to answer a delivery ``rejected``, for
+    a caller that holds a delivery's ``data`` and ``url`` rather than a
+    ``DeliveryResult``: the delivery is the mech's rejection when it came
+    inline (``url`` is None) and ``data`` is a dict whose ``status`` is
+    ``"rejected"``. The mech answers a rejection inline, with no result file
+    to read, so a delivery read from a result file (``url`` set) is a settled
+    request's tool output and its own ``status`` is not the mech's. ``data``
+    that is not a dict (None, a string, a list) is not a rejection.
+
+    :param data: The delivery's content, as ``DeliveryResult.data``
+    :param url: The result file it was read from, as ``DeliveryResult.url``;
+        None for an inline delivery
+    :return: True if the mech's inline envelope carries status ``rejected``
+    """
+    if url is not None:
+        return False
+    return isinstance(data, dict) and data.get("status") == DELIVERY_REJECTED
 
 
 def is_rejected(delivery: Optional[DeliveryResult]) -> bool:
@@ -1123,21 +1151,17 @@ def is_rejected(delivery: Optional[DeliveryResult]) -> bool:
 
     The rule ``send_with_nonce`` uses to answer a delivery ``rejected``, and
     the one to use when picking the ``(nonce, salt)`` pairs to pass to
-    ``NonceAllocator.rejected``: a delivery is the mech's rejection when it
-    came inline (no result file, ``url`` is None) and its ``data`` is a dict
-    whose ``status`` is ``"rejected"``. The mech answers a rejection inline,
-    with no result file to read, so a delivery that names one (``url``) is a
-    settled request's tool output and its own ``status`` is not the mech's.
-    A missing delivery, or one whose ``data`` is not a dict, is not one.
+    ``NonceAllocator.rejected``: ``is_rejected_envelope(delivery.data,
+    delivery.url)``, so an inline delivery whose ``data`` is a dict with
+    ``status`` ``"rejected"``. A missing delivery is not one.
 
     :param delivery: The delivery (a value of ``send_request``'s
         ``deliveries``), or None if none arrived for the request
     :return: True if the mech's inline envelope carries status ``rejected``
     """
-    if delivery is None or delivery.url is not None:
+    if delivery is None:
         return False
-    data = delivery.data
-    return isinstance(data, dict) and data.get("status") == DELIVERY_REJECTED
+    return is_rejected_envelope(delivery.data, delivery.url)
 
 
 # the earlier private name, kept for callers that imported it
@@ -1224,7 +1248,7 @@ def send_with_nonce(  # pylint: disable=too-many-arguments
                     continue
                 if outcome == RETRY:  # a standing gap: the mech admitted nothing
                     slot.answered(NOT_ACCEPTED, mech=mech, salt=salt, posted=False)
-                elif _refused_before_deposit(e, hook):  # the mech answered 402 only
+                elif _refused_before_deposit(e, hook, slot.nonce):  # 402 only
                     slot.answered(NOT_ACCEPTED, mech=mech, salt=salt, posted=False)
                 else:  # an answer to a POST: the payload left the process
                     slot.answered(outcome, mech=mech, salt=salt, posted=True)
