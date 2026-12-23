@@ -343,10 +343,12 @@ class OffchainTopUpFailed(_OffchainRequestError):
     answered 402 to it. ``deposit_sent`` is False only when the top-up was
     refused before any deposit transaction (approval or deposit) could be
     sent: an unsupported payment type, a shortfall above the safety cap or
-    above ``max_price``, or a wallet balance below the shortfall.
+    above ``max_price``, or a wallet balance below the shortfall. That alone
+    does not free the nonce: ``send_with_nonce`` also requires the failure to
+    be for the reserved nonce and no earlier resend to have deposited.
     """
 
-    def __init__(  # pylint: disable=too-many-arguments  # the spec's fields, kw-only
+    def __init__(  # pylint: disable=too-many-arguments  # kw-only
         self,
         message: str,
         *,
@@ -362,8 +364,8 @@ class OffchainTopUpFailed(_OffchainRequestError):
         :param request_id: Hex id of the request, as in ``request_ids``
         :param nonce: Marketplace nonce of the request
         :param unsent: Nonces of this call after this one, not sent
-        :param deposit_sent: Whether a deposit transaction may have been sent;
-            True unless the top-up was refused before any could be
+        :param deposit_sent: Whether a deposit transaction may have been
+            sent (see the class docstring)
         """
         super().__init__(message)
         self.request_id = request_id
@@ -688,19 +690,14 @@ class _DepositRefused(ValueError):
 
 
 class _TopUpFailure(ValueError):
-    """An auto top-up that failed on the requester's side.
-
-    It is raised before the request is POSTed again, so the mech only ever
-    answered 402 to it.
-    """
+    """A requester-side auto top-up failure; see ``OffchainTopUpFailed``."""
 
     def __init__(self, message: str, *, deposit_sent: bool) -> None:
         """
         Initialize the failure.
 
         :param message: Human-readable error message
-        :param deposit_sent: False only when the top-up was refused before
-            any deposit transaction (approval or deposit) could be sent
+        :param deposit_sent: As ``OffchainTopUpFailed.deposit_sent``
         """
         super().__init__(message)
         self.deposit_sent = deposit_sent
