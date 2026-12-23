@@ -90,7 +90,8 @@ class DepositService(
 
         :param amount: Amount to deposit in wei
         :return: Transaction hash
-        :raises ValueError: If insufficient balance or chain doesn't support deposits
+        :raises InsufficientDepositBalance: If the balance is below the amount,
+            before any transaction is sent
         """
         # Create native payment strategy
         payment_strategy = PaymentStrategyFactory.create(
@@ -133,7 +134,9 @@ class DepositService(
         :param amount: Amount to deposit in token's smallest unit
         :param token_type: Token type ("olas" or "usdc")
         :return: Transaction hash
-        :raises ValueError: If insufficient balance or chain doesn't support token
+        :raises InsufficientDepositBalance: If the balance is below the amount,
+            before the approval or any other transaction is sent
+        :raises ValueError: If the token type is unknown
         """
         # Determine payment type
         if token_type == "olas":  # nosec B105
