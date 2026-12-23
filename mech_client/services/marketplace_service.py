@@ -423,6 +423,7 @@ def _check_prior_reads(
     tools_metadata: Optional[MetadataRead],
     terms_report: Optional[Dict[str, Any]],
     capped: bool,
+    chain_id: Optional[int],
 ) -> Optional[Identification]:
     """Refuse reads passed to ``send_request`` that are not what it would read.
 
@@ -431,6 +432,8 @@ def _check_prior_reads(
     :param tools_metadata: The caller's :class:`MetadataRead`, or None
     :param terms_report: The caller's earlier terms report, or None
     :param capped: Whether ``max_price`` or ``max_cost`` was given
+    :param chain_id: The request's chain, which a terms report must name;
+        None when no report was passed
     :return: The identification outcome the terms report records, or None
     :raises ValueError: for a value of another kind, mech info for another
         mech, or mech info with neither cap to bound a stale rate
@@ -465,7 +468,9 @@ def _check_prior_reads(
                 f"mech_info is for mech {mech_info.mech}, not the priority mech "
                 f"{mech_address}"
             )
-    return None if terms_report is None else identification_of(terms_report)
+    if terms_report is None:
+        return None
+    return identification_of(terms_report, mech_address, cast(int, chain_id))
 
 
 def _check_metadata_kind(tools_metadata: Optional[MetadataRead]) -> None:
@@ -885,19 +890,10 @@ class MarketplaceService(
             treated as a failed read. None reads it, as before.
         :param poll_schedule: The delivery watcher's poll schedule, see
             :mod:`mech_client.domain.delivery.poll`
-        :param terms_report: The report ``tool_manager.terms_report``,
-            ``mech_report`` or ``mech_report_or_terms`` returned for this
-            mech on this chain, to skip the identification DNS lookups. Only
-            whether the mech was identified as Valory operated is taken from
-            it; the notice is then built and logged exactly as from a fresh
-            check, the terms link from the metadata this request uses. A
-            report whose identification keys disagree raises ``ValueError``
-            before any read. When the report has a ``terms_url`` and this
-            request's metadata was read, a ``terms_url`` that is not the link
-            the metadata publishes raises it before anything is signed or
-            sent; a report without one (built with no document) or a failed
-            read is not compared. It names no mech, so passing it for this mech is the
-            caller's duty. None looks it up, as before.
+        :param terms_report: A ``tool_manager.terms_report`` (or
+            ``mech_report``) result for this mech and chain, to skip the
+            identification DNS lookups; see "Price cap, mech info and RPC"
+            in the README for what is checked. None looks it up.
         :return: A :class:`RequestResult` with ``tx_hash`` and ``receipt``
             (both ``None`` on the offchain path, which has no transaction),
             ``request_ids``, and ``deliveries`` mapping each request ID to a
@@ -976,6 +972,11 @@ class MarketplaceService(
             tools_metadata,
             terms_report,
             capped=max_price is not None or max_cost is not None,
+            chain_id=(
+                None
+                if terms_report is None
+                else self.mech_config.ledger_config.chain_id
+            ),
         )
         info = self.mech_info(priority_mech_address) if mech_info is None else mech_info
         _, service_id, payment_type, advertised_max = info

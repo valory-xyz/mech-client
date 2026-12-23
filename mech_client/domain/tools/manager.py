@@ -229,27 +229,41 @@ def claimed_operator(
     return block
 
 
-def identification_of(report: Any) -> Identification:
+def identification_of(report: Any, mech_address: str, chain_id: int) -> Identification:
     """
     Read the identification outcome out of an earlier ``terms_report``.
 
     The report is what ``ToolManager.terms_report`` (or ``mech_report`` /
-    ``mech_report_or_terms``, which extend it) returned for the mech. Only the
-    keys the identification sets are read, and they must agree with each
-    other exactly as ``terms_report`` writes them: the Valory statement only
-    with ``valory_operated`` true, the identification note only when the
-    check could not tell. A report holds no mech address or chain, so which
-    mech it is for cannot be checked here.
+    ``mech_report_or_terms``, which extend it) returned. It must name this
+    mech (any case) and chain, and its identification keys must agree with
+    each other exactly as ``terms_report`` writes them: the Valory statement
+    only with ``valory_operated`` true, the identification note only when the
+    check could not tell.
 
     :param report: An earlier terms report
+    :param mech_address: The mech the report must be for
+    :param chain_id: The chain the report must be for
     :return: VALORY, NOT_VALORY or UNKNOWN, as the report records it
-    :raises ValueError: if it is not a dict, or its identification keys are
-        missing, of another type, or contradict each other
+    :raises ValueError: if it is not a dict, is for another mech or chain or
+        names none, or its identification keys are missing, of another type,
+        or contradict each other
     """
     if not isinstance(report, dict):
         raise ValueError(
             f"terms_report must be the dict terms_report() returns, "
             f"got {type(report).__name__}"
+        )
+    mech, chain = report.get("mech"), report.get("chain_id")
+    if (
+        not isinstance(mech, str)
+        or mech.lower() != str(mech_address).lower()
+        or not isinstance(chain, int)
+        or isinstance(chain, bool)
+        or chain != chain_id
+    ):
+        raise ValueError(
+            f"terms_report is for mech {mech!r} on chain {chain!r}, not mech "
+            f"{mech_address} on chain {chain_id}"
         )
     valory = report.get("valory_operated")
     terms = report.get("terms")
@@ -476,15 +490,18 @@ class ToolManager:
         :param metadata: The mech's already fetched metadata document, or None
         :param identification: The outcome of ``identify`` for this mech and
             chain, already looked up; None looks it up (DNS)
-        :return: ``valory_operated`` always; ``terms`` for a Valory mech;
+        :return: ``mech`` and ``chain_id`` (what the report is for) and
+            ``valory_operated`` always; ``terms`` for a Valory mech;
             ``identification_note`` when the check could not tell; and
             ``terms_url`` when the operator published a valid link
         """
+        chain_id = self.mech_config.ledger_config.chain_id
         if identification is None:
-            chain_id = self.mech_config.ledger_config.chain_id
             identification = identify(mech_address, chain_id)
         report: Dict[str, Any] = {
-            "valory_operated": identification is Identification.VALORY
+            "mech": mech_address,
+            "chain_id": chain_id,
+            "valory_operated": identification is Identification.VALORY,
         }
         if identification is Identification.VALORY:
             report["terms"] = VALORY_TERMS_NOTICE

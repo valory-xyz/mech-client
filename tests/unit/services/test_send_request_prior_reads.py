@@ -539,6 +539,7 @@ class TestPriorReadsOnchain:
 
 IDENTIFICATION = "mech_client.domain.identification"
 OPERATOR_TERMS = "https://operator.test/terms"
+BOUND = {"mech": MECH, "chain_id": 100}
 TERMS_READ = MetadataRead.ok({"url": OFFCHAIN_URL, "termsUrl": OPERATOR_TERMS}, 7)
 
 
@@ -624,6 +625,7 @@ class TestTermsReport:
         """mech_report_or_terms adds keys to the terms report; they are ignored."""
         _real_terms(service)
         report = {
+            **BOUND,
             "valory_operated": False,
             "terms_url": OPERATOR_TERMS,
             "report_note": "only the terms are reported",
@@ -652,7 +654,11 @@ class TestTermsReport:
     ) -> None:
         """Both links present and different: the send stops."""
         _real_terms(service)
-        report = {"valory_operated": False, "terms_url": "https://elsewhere.test/t"}
+        report = {
+            **BOUND,
+            "valory_operated": False,
+            "terms_url": "https://elsewhere.test/t",
+        }
         lookups = _resolver("not_valory")
 
         with (
@@ -717,6 +723,7 @@ class TestTermsReport:
         with patch(f"{IDENTIFICATION}.socket.getaddrinfo", _resolver("not_valory")):
             report = manager.terms_report(MECH, None)
         assert "terms_url" not in report
+        assert (report["mech"], report["chain_id"]) == (MECH, 100)
 
         executor, info = await self._send_onchain(service, TERMS_READ, report)
 
@@ -727,16 +734,40 @@ class TestTermsReport:
         )
 
     @pytest.mark.asyncio
+    async def test_the_report_mech_is_compared_in_any_case(
+        self, service: MarketplaceService
+    ) -> None:
+        """A report naming the mech in another case is for the same mech."""
+        _real_terms(service)
+        report = {"mech": "0x" + "A" * 40, "chain_id": 100, "valory_operated": False}
+        info = MechInfo("0x" + "a" * 40, 7, PaymentType.NATIVE, 10**15)
+
+        lookups = _resolver("not_valory")
+        with (
+            patch(f"{IDENTIFICATION}.socket.getaddrinfo", lookups),
+            patch(f"{SERVICE}.logger.info"),
+        ):
+            await _send_offchain(
+                service,
+                _mech_contract(),
+                priority_mech="0x" + "a" * 40,
+                mech_info=info,
+                tools_metadata=READ,
+                terms_report=report,
+            )
+        lookups.assert_not_called()
+
+    @pytest.mark.asyncio
     @pytest.mark.parametrize(
         ("read", "report"),
         [
             (
                 MetadataRead.failed("Timeout: slow", 7),
-                {"valory_operated": False, "terms_url": OPERATOR_TERMS},
+                {**BOUND, "valory_operated": False, "terms_url": OPERATOR_TERMS},
             ),
             (
                 TERMS_READ,
-                {"valory_operated": False, "report_note": "manifest unreadable"},
+                {**BOUND, "valory_operated": False, "report_note": "unreadable"},
             ),
         ],
         ids=["request_read_failed", "report_read_failed"],
@@ -758,23 +789,34 @@ class TestTermsReport:
             "valory",
             ["valory_operated"],
             {},
-            {"valory_operated": "yes"},
-            {"valory_operated": 1, "terms": VALORY_TERMS_NOTICE},
-            {"valory_operated": True},
-            {"valory_operated": True, "terms": "Other terms apply."},
+            {**BOUND},
+            {**BOUND, "valory_operated": "yes"},
+            {**BOUND, "valory_operated": 1, "terms": VALORY_TERMS_NOTICE},
+            {**BOUND, "valory_operated": True},
+            {**BOUND, "valory_operated": True, "terms": "Other terms apply."},
             {
+                **BOUND,
                 "valory_operated": True,
                 "terms": VALORY_TERMS_NOTICE,
                 "identification_note": IDENTIFICATION_NOTE,
             },
-            {"valory_operated": False, "terms": VALORY_TERMS_NOTICE},
-            {"valory_operated": False, "identification_note": "Trust me."},
+            {**BOUND, "valory_operated": False, "terms": VALORY_TERMS_NOTICE},
+            {**BOUND, "valory_operated": False, "identification_note": "Trust me."},
+            {"valory_operated": False},
+            {"chain_id": 100, "valory_operated": False},
+            {"mech": MECH, "valory_operated": False},
+            {**BOUND, "mech": "0x" + "8" * 40, "valory_operated": False},
+            {**BOUND, "mech": None, "valory_operated": False},
+            {**BOUND, "chain_id": 137, "valory_operated": False},
+            {**BOUND, "chain_id": "100", "valory_operated": False},
+            {**BOUND, "chain_id": True, "valory_operated": False},
         ],
     )
     async def test_a_report_terms_report_would_not_write_is_refused_before_any_read(
         self, service: MarketplaceService, report: Any
     ) -> None:
-        """Wrong type, or identification keys that disagree, stop the request first."""
+        """Wrong type, another mech or chain, no binding, or identification keys
+        that disagree, stop the request first."""
         _real_terms(service)
         contract = _mech_contract()
         lookups = _resolver("valory")
