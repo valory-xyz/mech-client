@@ -983,7 +983,11 @@ class TestTermsReport:
             ),
             patch(f"{IDENTIFICATION}.logger"),
         ):
-            assert manager.terms_report(GNOSIS_MECH, metadata) == expected
+            assert manager.terms_report(GNOSIS_MECH, metadata) == {
+                "mech": GNOSIS_MECH,
+                "chain_id": 100,
+                **expected,
+            }
 
     def test_the_chain_comes_from_the_manager(self, manager: ToolManager) -> None:
         """The caller passes no chain; the lookup uses the manager's chain id."""
@@ -1362,6 +1366,8 @@ class TestMechReportOrTerms:
         with patch(f"{MANAGER}.query_mech_record") as query:
             report = manager.mech_report_or_terms(GNOSIS_MECH, metadata)
         assert report == {
+            "mech": GNOSIS_MECH,
+            "chain_id": 100,
             "valory_operated": False,
             "report_note": MANIFEST_UNREADABLE_NOTE,
         }

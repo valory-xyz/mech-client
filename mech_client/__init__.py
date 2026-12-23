@@ -48,6 +48,9 @@ from mech_client.domain.delivery.models import (
     RunFailure,
 )
 
+# Delivery polling
+from mech_client.domain.delivery.poll import FAST_POLL_SCHEDULE, PollSchedule
+
 # Operator manifest
 from mech_client.domain.operator import read_expected_costs
 
@@ -195,6 +198,9 @@ __all__ = [
     "PHASE_POLL_EMPTY",
     "PHASE_POLL_ANSWERED",
     "PHASE_RESULT_FETCHED",
+    # Delivery polling
+    "FAST_POLL_SCHEDULE",
+    "PollSchedule",
     # Tools and off-chain capability
     "ToolManager",
     "MetadataRead",

@@ -641,6 +641,7 @@ Used for I/O-bound operations (delivery watching):
 class OnchainDeliveryWatcher(DeliveryWatcher):
     async def watch(self, request_ids: List[str]) -> Dict[str, Any]:
         """Watch for on-chain delivery."""
+        delays = self._poll_delays()
         while True:
             # Poll blockchain
             for request_id in request_ids:
@@ -651,7 +652,8 @@ class OnchainDeliveryWatcher(DeliveryWatcher):
             if len(results) == len(request_ids):
                 return results
 
-            await asyncio.sleep(WAIT_SLEEP)
+            # WAIT_SLEEP by default; an optional poll_schedule starts faster
+            await asyncio.sleep(next(delays))
 ```
 
 ## Component Reference

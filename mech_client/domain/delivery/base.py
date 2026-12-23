@@ -20,9 +20,14 @@
 """Base delivery watcher interface."""
 
 from abc import ABC, abstractmethod
-from typing import Dict, List, Optional
+from typing import Dict, Iterator, List, Optional
 
 from mech_client.domain.delivery.models import DeliveryResult
+from mech_client.domain.delivery.poll import (
+    PollSchedule,
+    poll_delays,
+    validate_poll_schedule,
+)
 from mech_client.domain.phases import OnPhase, Phase, notify_phase
 
 
@@ -33,16 +38,31 @@ class DeliveryWatcher(ABC):  # pylint: disable=too-few-public-methods
     from different delivery mechanisms (on-chain, off-chain, etc.).
     """
 
-    def __init__(self, timeout: float, on_phase: Optional[OnPhase] = None):
+    def __init__(
+        self,
+        timeout: float,
+        on_phase: Optional[OnPhase] = None,
+        poll_schedule: Optional[PollSchedule] = None,
+    ):
         """
         Initialize delivery watcher.
 
         :param timeout: Maximum time to wait for delivery (seconds)
         :param on_phase: Called with each poll and result-file event, see
             :mod:`mech_client.domain.phases`
+        :param poll_schedule: See :mod:`mech_client.domain.delivery.poll`
         """
         self.timeout = timeout
         self.on_phase = on_phase
+        self.poll_schedule = validate_poll_schedule(poll_schedule)
+
+    def _poll_delays(self) -> Iterator[float]:
+        """
+        Start the waits between polls afresh, for one polling loop.
+
+        :return: The wait before each next poll
+        """
+        return poll_delays(self.poll_schedule)
 
     def _phase(self, event: Phase) -> None:
         """
