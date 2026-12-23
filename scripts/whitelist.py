@@ -24,6 +24,7 @@ download  # IPFSClient method - reserved for direct download functionality
 is_initialized  # OperateManager method - state checking utility
 SubscriptionService  # Service class - subscription management interface
 purchase_subscription  # SubscriptionService method - NVM subscription purchase
+_is_rejected
 
 # Validation utilities (now used in CLI commands)
 validate_payment_type  # Payment type validator - public validation API
